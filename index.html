@@ -92,6 +92,11 @@
   .rp-qrtext{font-size:12.5px;color:var(--muted);line-height:1.8;} .rp-en2{font-size:11px;direction:ltr;text-align:right;}
   @media print{ .noprint,.topnav,#debugBanner{display:none !important;} body{background:#fff;} main{padding:0;} .raseed-paper{border-color:#999;} }
 
+.langtog{display:inline-flex;border:1px solid rgba(255,255,255,.25);border-radius:999px;overflow:hidden;margin:0 6px;flex:none}
+.langtog button{background:transparent;border:0;color:inherit;padding:5px 11px;font-size:13px;cursor:pointer;font-family:inherit}
+.langtog button.on{background:rgba(212,175,55,.9);color:#111;font-weight:700}
+html[lang=ur] body{font-family:'Noto Nastaliq Urdu','Amiri',serif;line-height:1.9}
+html[lang=ur] .langtog,html[lang=ur] .langtog button{font-family:'Work Sans',sans-serif;line-height:1.3}
 </style>
 <style id="glass-css">
 @media screen{
@@ -175,6 +180,7 @@ html[data-theme=classic] .bg,html[data-theme=classic] .cg,html[data-theme=classi
   <div class="topnav-inner">
     <div class="brand">Hudabia Finance<span>Jamia Masjid Hudabia</span></div>
     <nav class="mainnav" id="navList" style="display:none;"></nav>
+    <div class="langtog" id="langTog"><button data-l="en">EN</button><button data-l="ur">اردو</button></div>
     <button class="logout-btn" id="finLogoutBtn" style="display:none;">Log Out</button>
   </div>
 </div>
@@ -209,6 +215,7 @@ let lang=(function(){try{return localStorage.getItem('hud_lang')==='ur'?'ur':'en
 let wInit=false, wMonth='', wView='board', wBoard=[], wBoardKey=null, wLoading=false, wSearch='', wDonors=[], wDonorsLoaded=false, wEditId=null;
 let finance=[];
 let roznamchaType='income', roznamchaPrintMode=false, roznamchaEditRows=null, roznamchaPrintLang='en';
+let bq={loaded:false,amt:0,n:0};
 let receipts=[], raseedView='list', receiptShown=null, receiptEditId=null, raseedSearch='', raseedMonth='', donorDetailId=null;
 
 const el = id => document.getElementById(id);
@@ -237,7 +244,21 @@ async function loadFinanceData(){
     if(error) throw error;
     receipts = (data||[]).map(mapReceipt);
   }catch(e){ showDebugError(e.message || String(e)); }
+  try{
+    const {data, error} = await sb.rpc('get_monthly_board', {p_username:financeUser, p_password:financePass, p_month:curMonthPK()});
+    if(error) throw error;
+    const pen=(data||[]).filter(r=>!r.received);
+    bq={loaded:true, amt:pen.reduce((x,r)=>x+Number(r.monthly_amount||0),0), n:pen.length};
+  }catch(e){ /* baqaya line is optional */ }
 }
+function baqayaHTML(){
+  if(!bq.loaded) return '';
+  const ur=lang==='ur', ok=bq.n===0;
+  const txt = ok ? (ur?'اس مہینے سب ڈونرز کی وصولی مکمل ہے ✓':'This month: every donor has paid ✓')
+    : (ur ? 'اس مہینے باقی: '+bq.amt.toLocaleString()+' روپے ('+bq.n+' ڈونرز)' : 'This month baqaya: Rs '+bq.amt.toLocaleString()+' ('+bq.n+' donor'+(bq.n===1?'':'s')+')');
+  return `<div class="card" id="baqayaLine" style="text-align:center;font-weight:700;padding:14px;border-color:${ok?'var(--ok)':'var(--bad)'};color:${ok?'var(--ok)':'var(--bad)'};">${txt}</div>`;
+}
+
 
 function renderNav(){
   const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['totals',T.totals]];
@@ -287,6 +308,7 @@ function renderDashboard(){
     <div class="stat"><div class="num">Rs ${expense.toLocaleString()}</div><div class="lbl">${T.totalExpense}</div></div>
     <div class="stat"><div class="num">Rs ${(income-expense).toLocaleString()}</div><div class="lbl">${T.balance}</div></div>
   </div>
+  ${baqayaHTML()}
   <div class="card">
     <h3>${T.addEntry}</h3>
     <form id="finForm" novalidate>
@@ -377,6 +399,7 @@ function renderTotals(){
     <div class="stat"><div class="num">Rs ${income.toLocaleString()}</div><div class="lbl">${T.totalIncome}</div></div>
     <div class="stat"><div class="num">Rs ${expense.toLocaleString()}</div><div class="lbl">${T.totalExpense}</div></div>
   </div>
+  ${baqayaHTML()}
   <div class="card" style="text-align:center;padding:44px 24px;background:${isProfit?'var(--ok-bg)':'var(--bad-bg)'};border-color:${isProfit?'var(--ok)':'var(--bad)'};">
     <div style="font-size:13px;color:${isProfit?'var(--ok)':'var(--bad)'};font-weight:700;text-transform:uppercase;letter-spacing:.05em;">${isProfit ? T.youAreInProfit : T.youAreInLoss}</div>
     <div style="font-family:'Amiri',serif;font-size:42px;color:${isProfit?'var(--ok)':'var(--bad)'};margin-top:10px;">Rs ${Math.abs(net).toLocaleString()}</div>
@@ -771,6 +794,108 @@ function bindRaseedEvents(){
   const rcCopy=el('rcCopy'); if(rcCopy) rcCopy.onclick=()=> copyText(rcCopy.dataset.link);
 }
 // ===================== /RASEED =====================
+
+// ===================== LANGUAGE (English / اردو) =====================
+const UR_MONTH=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+const EN_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const EN_MONF=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const UR_EXACT={
+'Dashboard':'ڈیش بورڈ','Wasooli':'وصولی','Raseed':'رسید','Roz Namcha':'روزنامچہ','Totals':'کل حساب','Log Out':'لاگ آؤٹ','Log In':'لاگ ان',
+'Username':'صارف نام','Password':'پاس ورڈ','Finance Login':'مالی لاگ ان','Restricted — only authorised users can enter.':'پابندی — صرف مجاز افراد داخل ہو سکتے ہیں۔',
+'Incorrect username or password.':'صارف نام یا پاس ورڈ غلط ہے۔','Too many wrong attempts. Please wait 15 to 30 minutes and try again.':'بہت زیادہ غلط کوششیں۔ 15 سے 30 منٹ بعد دوبارہ کوشش کریں۔',
+'Total Income':'کل آمدنی','Total Expense':'کل خرچ','Balance':'بیلنس','Add Entry':'اندراج شامل کریں','Type':'قسم','Income':'آمدنی','Expense':'خرچ',
+'Category':'زمرہ','Category *':'زمرہ *','Amount (PKR)':'رقم (روپے)','Amount (PKR) *':'رقم (روپے) *','Amount':'رقم','Date':'تاریخ','Date received *':'وصولی کی تاریخ *','Note':'نوٹ','Note (optional)':'نوٹ (اختیاری)',
+'Ledger':'کھاتہ','Export CSV':'CSV ایکسپورٹ','No entries yet.':'ابھی کوئی اندراج نہیں۔','Please fill in the required fields.':'براہ کرم ضروری خانے پُر کریں۔','Delete':'حذف کریں',
+'Donation':'عطیہ','Zakat/Sadaqah':'زکوٰۃ / صدقہ','Zakat':'زکوٰۃ','Sadaqah':'صدقہ','Fitra':'فطرہ','General Donation':'عام عطیہ','Utility Bill':'یوٹیلیٹی بل','Staff Salary':'عملے کی تنخواہ','Salary':'تنخواہ','Maintenance':'مرمت و دیکھ بھال',
+'Other (type below)':'دیگر (نیچے لکھیں)','Other':'دیگر','Monthly Chanda':'ماہانہ چندہ','Monthly Summary':'ماہانہ خلاصہ','Month':'مہینہ',
+'Details':'تفصیل','e.g. Friday donation, electricity bill':'مثلاً جمعہ کا عطیہ، بجلی کا بل','Page No.':'صفحہ نمبر','Total':'کل','Print':'پرنٹ','Review Before Printing':'پرنٹ سے پہلے جائزہ','Cancel':'منسوخ',
+'You are currently in Profit':'آپ اس وقت منافع میں ہیں','You are currently in Loss':'آپ اس وقت نقصان میں ہیں','Entry added. You are currently in Profit of':'اندراج شامل ہو گیا۔ آپ اس وقت منافع میں ہیں:','Entry added. You are currently in Loss of':'اندراج شامل ہو گیا۔ آپ اس وقت نقصان میں ہیں:',
+'Receipt No.':'رسید نمبر','Donor':'ڈونر','Donors':'ڈونرز','Receipt':'رسید','Receipts':'رسیدیں','All Receipts':'تمام رسیدیں','All months':'تمام مہینے','Cancelled':'منسوخ شدہ',
+'Close':'بند کریں','Copy donor link':'ڈونر کا لنک کاپی کریں','Copy link':'لنک کاپی کریں','Donor Name *':'ڈونر کا نام *','Donors appear here after the first raseed is issued.':'پہلی رسید جاری ہونے کے بعد ڈونرز یہاں نظر آئیں گے۔',
+'Edit':'ترمیم','English':'English','Existing donor (optional)':'موجودہ ڈونر (اختیاری)','Expense Register (خرچ)':'خرچ رجسٹر','Income Register (آمدن)':'آمدنی رجسٹر','For which month':'کس مہینے کے لیے',
+'Issue Raseed':'رسید جاری کریں','New Raseed':'نئی رسید','Issue receipts, track every donor and share a private QR so donors can check their own giving.':'رسیدیں جاری کریں، ہر ڈونر کا حساب رکھیں اور نجی QR شیئر کریں تاکہ ڈونر اپنا چندہ خود دیکھ سکیں۔',
+'Jamia Masjid Hudabia':'جامعہ مسجد ہُدابیہ','Last':'آخری','Mobile':'موبائل','Mobile (optional)':'موبائل (اختیاری)','Months paid / due':'ادا / باقی مہینے',
+'Name and mobile belong to the donor: changing them updates all of this donor\'s receipts.':'نام اور موبائل ڈونر کے ہیں: بدلنے سے اس ڈونر کی تمام رسیدیں بدل جائیں گی۔',
+'No monthly chanda receipts for this donor yet.':'اس ڈونر کی ابھی کوئی ماہانہ چندہ رسید نہیں۔','No.':'نمبر','None. All clear.':'کوئی نہیں۔ سب ادا۔','Raseed (Receipts)':'رسید (رسیدیں)',
+'Save':'محفوظ کریں','Scan to check your contributions':'اپنا چندہ چیک کرنے کے لیے اسکین کریں','Total Receipts':'کل رسیدیں','Total Received':'کل وصول','View':'دیکھیں','WhatsApp':'واٹس ایپ','SMS':'ایس ایم ایس',
+'Search name, receipt no, code, mobile…':'نام، رسید نمبر، کوڈ، موبائل تلاش کریں…','— New donor —':'— نیا ڈونر —','← Back':'← واپس','Back':'واپس','Name':'نام','Print / Save PDF':'پرنٹ / PDF محفوظ کریں',
+'Private code':'نجی کوڈ','Paid':'ادا شدہ','Due':'باقی','Yes':'جی ہاں','No':'نہیں','Status':'حیثیت','Income':'آمدنی','Settings':'سیٹنگز','Loading…':'لوڈ ہو رہا ہے…','Loading...':'لوڈ ہو رہا ہے…',
+'Printed on':'پرنٹ کی تاریخ','Period':'مدت','From':'سے','To':'تک','Closing Balance':'اختتامی بیلنس','Opening Balance':'ابتدائی بیلنس','Register':'رجسٹر','Income Total':'کل آمدنی','Expense Total':'کل خرچ','Net':'خالص',
+'Edit Entry':'اندراج میں ترمیم','Update':'اپ ڈیٹ','Actions':'کارروائیاں','Copied!':'کاپی ہو گیا!','Copy':'کاپی','Donor Contributions':'ڈونر کا چندہ','Contributions':'چندہ','Print Receipt':'رسید پرنٹ کریں',
+'Roznamcha':'روزنامچہ','Hudabia Finance':'ہُدابیہ فنانس','Check':'چیک','Giving':'چندہ','Report':'رپورٹ','Cancelled receipts':'منسوخ رسیدیں','Receipt cancelled':'رسید منسوخ'
+};
+const UR_RULES=[
+[/^Rs\s*(-?[\d,]+)$/,(m)=>m[1]+' روپے'],
+[/^Total:\s*Rs\s*([\d,]+)$/,(m)=>'کل: '+m[1]+' روپے'],
+[/^(Income|Expense) Register(?: — Ledger)?$/,(m)=>(m[1]==='Income'?'آمدنی رجسٹر':'خرچ رجسٹر')+(m[0].includes('Ledger')?' — کھاتہ':'')],
+[/^((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*) (\d{4})$/,(m)=>urMonthStr(m[1])+' '+m[2]],
+[/^(\d+) receipt(?:\(s\)|s)?\s*·\s*Rs\s*([\d,]+)$/,(m)=>m[1]+' رسید · '+m[2]+' روپے'],
+[/^Raseed\s*#\s*(\d+)$/,(m)=>'رسید #'+m[1]],
+[/^Receipt\s*#\s*(\d+)$/,(m)=>'رسید #'+m[1]],
+[/^Months paid \((\d+)\)$/,(m)=>'ادا شدہ مہینے ('+m[1]+')'],
+[/^Months due \((\d+)\)$/,(m)=>'باقی مہینے ('+m[1]+')'],
+[/^This Month \((.+)\)$/,(m)=>'اس مہینے ('+urMonthStr(m[1])+')'],
+[/^Mobile:\s*(.*)$/,(m)=>'موبائل: '+m[1]],
+[/^Private code:\s*(.*)$/,(m)=>'نجی کوڈ: '+m[1]],
+[/^Page\s*(\d+)$/,(m)=>'صفحہ '+m[1]],
+[/^(\d+) entr(?:y|ies)$/,(m)=>m[1]+' اندراج'],
+[/^Delete raseed #(\d+)\?.*$/s,(m)=>'رسید #'+m[1]+' حذف کریں؟ یہ واپس نہیں ہو سکے گا۔'],
+[/^Delete this entry\?.*$/s,()=>'یہ اندراج حذف کریں؟ یہ واپس نہیں ہو سکے گا۔'],
+[/^Copy this link:?\s*$/,()=>'یہ لنک کاپی کریں:'],
+];
+function urMonthStr(s){ return String(s).replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b/g,w=>{let i=EN_MONF.indexOf(w); if(i<0) i=EN_MON.indexOf(w.slice(0,3)); return i<0?w:UR_MONTH[i];}); }
+const CAT_UR={}; Object.keys(UR_EXACT).forEach(k=>CAT_UR[k]=UR_EXACT[k]);
+function urText(t){
+  const raw=String(t); const s=raw.trim(); if(!s||!/[A-Za-z]/.test(s)) return null;
+  const lead=raw.match(/^\s*/)[0], trail=raw.match(/\s*$/)[0];
+  if(Object.prototype.hasOwnProperty.call(UR_EXACT,s)) return lead+UR_EXACT[s]+trail;
+  for(const [re,fn] of UR_RULES){ const m=s.match(re); if(m) return lead+fn(m)+trail; }
+  // "Category · user note" ledger style
+  const i=s.indexOf(' · ');
+  if(i>0){ const a=s.slice(0,i), b=s.slice(i+3); if(Object.prototype.hasOwnProperty.call(UR_EXACT,a)) return lead+UR_EXACT[a]+' · '+b+trail; const r=urText(a); if(r!==null && r.trim()!==a && urText(b)===null) return lead+r.trim()+' · '+b+trail; }
+  return null;
+}
+const trStore=new WeakMap(), attrStore=new WeakMap();
+function trNodeText(n){ const o=trStore.has(n)?trStore.get(n).o:n.nodeValue; const cur=n.nodeValue; const st=trStore.get(n); if(st&&cur===st.u) return; const u=urText(o===cur?cur:cur); if(u!==null&&u!==cur){ trStore.set(n,{o:cur,u}); n.nodeValue=u; } }
+function trAttrs(e){ ['placeholder','title','aria-label','alt','value'].forEach(a=>{ if(!e.hasAttribute||!e.hasAttribute(a)) return; if(a==='value'&&!(e.tagName==='INPUT'&&/^(button|submit)$/.test(e.type))) return; const cur=e.getAttribute(a); const u=urText(cur); if(u!==null&&u!==cur){ let m=attrStore.get(e); if(!m){m={};attrStore.set(e,m);} if(!m[a]) m[a]=cur; e.setAttribute(a,u); } }); }
+function translateTree(root){
+  if(lang!=='ur'||!root) return;
+  if(trObs) trObs.disconnect();
+  try{
+    if(root.nodeType===3){ trNodeText(root); }
+    else{
+      const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode(n){ if(n.nodeType===1&&/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName)) return NodeFilter.FILTER_REJECT; return NodeFilter.FILTER_ACCEPT; }});
+      let n=w.currentNode; if(root.nodeType===1) trAttrs(root);
+      while((n=w.nextNode())){ if(n.nodeType===3) trNodeText(n); else trAttrs(n); }
+    }
+  }finally{ if(trObs) trObs.observe(document.body,{childList:true,subtree:true,characterData:true}); }
+}
+function restoreTree(){
+  if(trObs) trObs.disconnect();
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT); let n;
+  while((n=w.nextNode())){ if(n.nodeType===3){ const s=trStore.get(n); if(s&&n.nodeValue===s.u) n.nodeValue=s.o; } else { const m=attrStore.get(n); if(m) Object.keys(m).forEach(a=>n.setAttribute(a,m[a])); } }
+  if(trObs) trObs.observe(document.body,{childList:true,subtree:true,characterData:true});
+}
+let trPending=false, trQueue=new Set();
+const trObs=new MutationObserver(ms=>{ if(lang!=='ur') return; ms.forEach(m=>{ if(m.type==='characterData') trQueue.add(m.target); else m.addedNodes.forEach(a=>trQueue.add(a)); }); if(trPending) return; trPending=true; requestAnimationFrame(()=>{ trPending=false; const q=[...trQueue]; trQueue.clear(); q.forEach(n=>{ if(n.isConnected) translateTree(n); }); }); });
+trObs.observe(document.body,{childList:true,subtree:true,characterData:true});
+const _confirm=window.confirm.bind(window), _prompt=window.prompt.bind(window);
+window.confirm=function(m){ if(lang==='ur'){ const u=urText(String(m)); if(u!==null) m=u.trim(); } return _confirm(m); };
+window.prompt=function(m,d){ if(lang==='ur'){ const u=urText(String(m)); if(u!==null) m=u.trim(); } return _prompt(m,d); };
+function syncLangButtons(){ document.querySelectorAll('#langTog button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang)); }
+function setLang(l){
+  lang=l==='ur'?'ur':'en';
+  try{ localStorage.setItem('hud_lang',lang); }catch(e){}
+  document.documentElement.lang=lang; document.documentElement.dir=lang==='ur'?'rtl':'ltr';
+  roznamchaPrintLang=lang;
+  document.title=lang==='ur'?'ہُدابیہ مالیات':'Hudabia Finance';
+  syncLangButtons();
+  if(lang==='en'){ restoreTree(); }
+  renderNav(); render();
+  if(lang==='ur') translateTree(document.body);
+}
+document.querySelectorAll('#langTog button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.l)));
+if(lang==='ur') setTimeout(()=>setLang('ur'),0); else syncLangButtons();
 
 // ===================== WASOOLI (monthly collection) =====================
 const WL_L={
