@@ -986,13 +986,13 @@ function bindCollectorEvents(){
 }
 // ===================== WASOOLI (monthly collection) =====================
 const WL_L={
- en:{nav:'Wasooli',title:'Wasooli (Monthly Collection)',sub:'Tap Received when a donor has paid this month. Every new month starts with everyone Not received.',tabBoard:'Wasooli',tabDonors:'Donors',
+ en:{delDonor:'Delete donor',confirmDelDonor:'Delete donor {name}? This cannot be undone.',e_has_receipts:'This donor has received receipts. First tap Not received (or delete those raseeds), then delete the donor.',donorDeleted:'Donor deleted.',nav:'Wasooli',title:'Wasooli (Monthly Collection)',sub:'Tap Received when a donor has paid this month. Every new month starts with everyone Not received.',tabBoard:'Wasooli',tabDonors:'Donors',
   received:'Received',notReceived:'Not received',receivedS:'Received',pendingS:'Pending',search:'Search name or mobile…',noDonors:'No donors yet. Add them in the Donors tab.',noMatch:'No donor matches your search.',
   receiptNo:'Receipt',prev:'Previous month',next:'Next month',pctOf:'{p}% of this month is collected',confirmCancel:'Cancel receipt #{no} for {name}? It will not count in income. If you mark Received again, the same number comes back.',
   addTitle:'Add a donor',name:'Name',phone:'Mobile (optional)',amount:'Monthly amount (PKR)',add:'Add donor',bulkTitle:'Add many donors at once',bulkHint:'One donor per line: name, amount, mobile (mobile is optional). Example: Ali Raza, 500, 03001234567',bulkBtn:'Add all',bulkDone:'{n} donor(s) added.',bulkErr:'These lines were skipped',line:'Line',
   list:'All donors',edit:'Edit',save:'Save',cancel:'Cancel',active:'Active (appears every month)',stopped:'Stopped',activeS:'Active',since:'From month',noPhone:'No mobile',saved:'Saved.',added:'Donor added.',marked:'Received. Receipt #{no}',unmarked:'Marked Not received',
   e_invalid_input:'Please check the name.',e_invalid_amount:'Amount must be more than 0.',e_invalid_contact:'Mobile number must have 10 to 15 digits.',e_donor_exists:'This donor is already in the list.',e_invalid_month:'This month is not allowed.',e_donor_inactive:'This donor is stopped. Make the donor active first.',e_not_found:'Donor not found. Reload the page.',e_unauthorized:'Session expired. Log in again.',e_default:'Could not save. Please try again.',loading:'Loading…',tabSettings:'Settings',setTitle:'Settings',nextNo:'Next receipt number',nextNoHint:'The next raseed will get this number. It must be higher than every number already used.',tplWa:'WhatsApp message',tplSms:'SMS message (keep it short)',tplHint:'You can use these words: {name} {month} {amount} {no} {link}',autoWa:'Open WhatsApp automatically when I tap Received (you press Send)',noPhoneHint:'add a mobile in Donors to send a message',e_invalid_receipt_no:'The number must be higher than every receipt number already used.',sms:'SMS',wa:'WhatsApp'},
- ur:{nav:'وصولی',title:'وصولی (ماہانہ چندہ)',sub:'جب کوئی ڈونر اس مہینے کی چندہ دے تو «وصول» دبائیں۔ ہر نیا مہینہ سب کے لیے «وصول نہیں» سے شروع ہوتا ہے۔',tabBoard:'وصولی',tabDonors:'ڈونرز',
+ ur:{delDonor:'ڈونر حذف کریں',confirmDelDonor:'ڈونر {name} حذف کریں؟ یہ واپس نہیں ہو سکے گا۔',e_has_receipts:'اس ڈونر کی وصول شدہ رسیدیں موجود ہیں۔ پہلے «وصول نہیں» کریں (یا وہ رسیدیں حذف کریں)، پھر ڈونر حذف کریں۔',donorDeleted:'ڈونر حذف ہو گیا۔',nav:'وصولی',title:'وصولی (ماہانہ چندہ)',sub:'جب کوئی ڈونر اس مہینے کی چندہ دے تو «وصول» دبائیں۔ ہر نیا مہینہ سب کے لیے «وصول نہیں» سے شروع ہوتا ہے۔',tabBoard:'وصولی',tabDonors:'ڈونرز',
   received:'وصول',notReceived:'وصول نہیں',receivedS:'وصول شدہ',pendingS:'باقی',search:'نام یا موبائل تلاش کریں…',noDonors:'ابھی کوئی ڈونر نہیں۔ «ڈونرز» ٹیب میں شامل کریں۔',noMatch:'تلاش سے کوئی ڈونر نہیں ملا۔',
   receiptNo:'رسید',prev:'پچھلا مہینہ',next:'اگلا مہینہ',pctOf:'اس مہینے کا {p}% وصول ہو چکا',confirmCancel:'{name} کی رسید #{no} منسوخ کریں؟ یہ آمدنی میں نہیں گنی جائے گی۔ دوبارہ «وصول» کریں گے تو وہی نمبر واپس آئے گا۔',
   addTitle:'ڈونر شامل کریں',name:'نام',phone:'موبائل (اختیاری)',amount:'ماہانہ رقم (روپے)',add:'ڈونر شامل کریں',bulkTitle:'ایک ساتھ کئی ڈونر شامل کریں',bulkHint:'ہر لائن میں ایک ڈونر: نام، رقم، موبائل (موبائل اختیاری)۔ مثال: علی رضا، 500، 03001234567',bulkBtn:'سب شامل کریں',bulkDone:'{n} ڈونر شامل ہو گئے۔',bulkErr:'یہ لائنیں چھوڑ دی گئیں',line:'لائن',
@@ -1004,7 +1004,7 @@ function toAscii(v){ return String(v==null?'':v).replace(/[٠-٩]/g,c=>String(c.
 function wRs(n){ const x=Number(n||0).toLocaleString(); return lang==='ur' ? x+' روپے' : 'Rs '+x; }
 function curMonthPK(){ return todayPK().slice(0,7); }
 function shiftMonth(m,d){ let y=+m.slice(0,4), mo=+m.slice(5,7)+d; while(mo<1){mo+=12;y--} while(mo>12){mo-=12;y++} return y+'-'+String(mo).padStart(2,'0'); }
-function wErr(e){ const m=String((e&&e.message)||e), L=WL(); const k=['invalid_receipt_no','invalid_input','invalid_amount','invalid_contact','donor_exists','invalid_month','donor_inactive','not_found','forbidden','unauthorized'].find(x=>m.includes(x)); return k?(k==='forbidden'?(lang==='ur'?'اس اکاؤنٹ کو اس کام کی اجازت نہیں۔':'This account is not allowed to do this.'):L['e_'+k]):L.e_default; }
+function wErr(e){ const m=String((e&&e.message)||e), L=WL(); const k=['invalid_receipt_no','invalid_input','invalid_amount','invalid_contact','donor_exists','invalid_month','donor_inactive','not_found','has_receipts','forbidden','unauthorized'].find(x=>m.includes(x)); return k?(k==='forbidden'?(lang==='ur'?'اس اکاؤنٹ کو اس کام کی اجازت نہیں۔':'This account is not allowed to do this.'):L['e_'+k]):L.e_default; }
 function wToast(msg,kind){ let c=el('wToasts'); if(!c){ c=document.createElement('div'); c.id='wToasts'; document.body.appendChild(c); } const t=document.createElement('div'); t.className='wtoast'+(kind==='err'?' err':''); t.textContent=msg; c.appendChild(t); setTimeout(()=>{ t.style.transition='opacity .4s'; t.style.opacity=0; setTimeout(()=>t.remove(),450); },2600); }
 
 async function loadBoard(){
@@ -1049,7 +1049,7 @@ function wListHTML(){
   if(!rows.length) return `<div class="empty">${L.noMatch}</div>`;
   return rows.map(d=>`<div class="wrow ${d.received?'is-rcv':''}">
     <div class="wmain"><b>${esc(d.name)}</b><div class="wsub">${wRs(d.received&&d.amountRecv?d.amountRecv:d.amount)} · ${d.contact?esc(d.contact):L.noPhone}${d.received&&d.no?` · <span class="chip ok">${L.receiptNo} #${esc(d.no)}</span>`:''}</div></div>
-    ${can('wasooli_mark')?`<div class="wseg"><button class="wbtn ${d.received?'on rcv':''}" data-act="rcv" data-id="${esc(d.id)}">${L.received}</button><button class="wbtn ${!d.received?'on not':''}" data-act="not" data-id="${esc(d.id)}">${L.notReceived}</button></div>${d.received?msgButtonsHTML(d):''}`:`<div class="wseg"><span class="chip ${d.received?'ok':'bad'}">${d.received?L.received:L.notReceived}</span></div>`}</div>`).join('');
+    ${can('wasooli_mark')?`<div class="wseg"><button class="wbtn ${d.received?'on rcv':''}" data-act="rcv" data-id="${esc(d.id)}">${L.received}</button><button class="wbtn ${!d.received?'on not':''}" data-act="not" data-id="${esc(d.id)}">${L.notReceived}</button></div>${d.received?msgButtonsHTML(d):''}`:`<div class="wseg"><span class="chip ${d.received?'ok':'bad'}">${d.received?L.received:L.notReceived}</span></div>`}${can('donors_manage')?`<button class="btn secondary small wdelDonor" data-id="${esc(d.id)}" style="margin:0;color:var(--bad);">${L.delDonor}</button>`:''}</div>`).join('');
 }
 function renderBoardShell(){
   const L=WL(), cur=curMonthPK(), ur=lang==='ur';
@@ -1096,7 +1096,7 @@ function renderDonorsView(){
     </form></div>`:''}
   <div class="card"><h3>${L.list} (${wDonors.length})</h3>
     ${wDonors.length?wDonors.map(d=>`<div class="wrow"><div class="wmain"><b>${esc(d.name)}</b><div class="wsub">${wRs(d.amount)} · ${d.contact?esc(d.contact):L.noPhone} · ${esc(fmtMonth(d.start||curMonthPK(),ur))} <span class="chip ${d.active?'ok':'bad'}">${d.active?L.activeS:L.stopped}</span></div></div>
-      ${mg?`<button class="btn secondary small wdEdit" data-id="${esc(d.id)}" style="margin:0;">${L.edit}</button>`:''}</div>`).join(''):`<div class="empty">${wLoading?L.loading:L.noDonors}</div>`}
+      ${mg?`<button class="btn secondary small wdEdit" data-id="${esc(d.id)}" style="margin:0;">${L.edit}</button> <button class="btn secondary small wdelDonor" data-id="${esc(d.id)}" style="margin:0;color:var(--bad);">${L.delDonor}</button>`:''}</div>`).join(''):`<div class="empty">${wLoading?L.loading:L.noDonors}</div>`}
   </div>`;
 }
 function parseBulk(text){
@@ -1107,6 +1107,15 @@ function parseBulk(text){
     rows.push({name, amount:Number(amt.join('').replace(/[^\d.]/g,''))||0, phone}); lines.push(i+1); });
   return {rows,lines};
 }
+async function deleteDonor(id){
+  const L=WL(), d=wBoard.find(x=>x.id===id)||wDonors.find(x=>x.id===id); if(!d) return;
+  if(!confirm(L.confirmDelDonor.replace('{name}',d.name))) return;
+  try{
+    const {error}=await sb.rpc('delete_donor',{p_username:financeUser,p_password:financePass,p_id:id}); if(error) throw error;
+    wBoard=wBoard.filter(x=>x.id!==id); wDonors=wDonors.filter(x=>x.id!==id); if(wEditId===id) wEditId=null;
+    wToast(L.donorDeleted); loadFinanceData(); render();
+  }catch(e){ wToast(wErr(e),'err'); }
+}
 function bindWasooliEvents(){
   const L=WL();
   document.querySelectorAll('[data-wv]').forEach(b=> b.onclick=()=>{ wView=b.dataset.wv; wEditId=null; wBulkResult=null; render(); });
@@ -1114,7 +1123,7 @@ function bindWasooliEvents(){
   if(pv) pv.onclick=()=>{ wMonth=shiftMonth(wMonth,-1); wBoardKey=null; render(); };
   if(nx) nx.onclick=()=>{ if(wMonth<curMonthPK()){ wMonth=shiftMonth(wMonth,1); wBoardKey=null; render(); } };
   const se=el('wbSearch'); if(se) se.oninput=()=>{ wSearch=se.value; const b=el('wbList'); if(b) b.innerHTML=wListHTML(); };
-  const lst=el('wbList'); if(lst) lst.onclick=e=>{ const b=e.target.closest('.wbtn'); if(b){ setReceived(b.dataset.id, b.dataset.act==='rcv'); return; } const m=e.target.closest('.wsend'); if(m) sendMsg(m.dataset.id, m.dataset.ch); };
+  const lst=el('wbList'); if(lst) lst.onclick=e=>{ const dd=e.target.closest('.wdelDonor'); if(dd){ deleteDonor(dd.dataset.id); return; } const b=e.target.closest('.wbtn'); if(b){ setReceived(b.dataset.id, b.dataset.act==='rcv'); return; } const m=e.target.closest('.wsend'); if(m) sendMsg(m.dataset.id, m.dataset.ch); };
   const au=el('wbAuto'); if(au) au.onchange=()=>wSetAuto(au.checked);
   const af=el('wdAddForm');
   if(af) af.onsubmit=async e=>{ e.preventDefault(); wBulkResult=null; const f=new FormData(af), err=el('wdErr'); err.textContent='';
@@ -1131,6 +1140,7 @@ function bindWasooliEvents(){
     }catch(ex){ msg.textContent=wErr(ex); } };
   const br=el('wdBulkMsg');
   if(br && wBulkResult){ br.className=''; br.innerHTML=`<div style="color:var(--ok,#3F7A56);font-weight:600;">${esc(wBulkResult.ok)}</div>`+(wBulkResult.errs.length?`<div style="margin-top:6px;"><b>${L.bulkErr}:</b><ul style="margin:4px 0 0;padding-inline-start:20px;">${wBulkResult.errs.map(x=>`<li>${L.line} ${x.line}: ${esc(x.text)}</li>`).join('')}</ul></div>`:''); }
+  document.querySelectorAll('.wdelDonor').forEach(b=> { if(!b.closest('#wbList')) b.onclick=()=>deleteDonor(b.dataset.id); });
   document.querySelectorAll('.wdEdit').forEach(b=> b.onclick=()=>{ wEditId=b.dataset.id; wBulkResult=null; render(); const c=el('wdEditCard'); if(c&&c.scrollIntoView) c.scrollIntoView({behavior:'smooth',block:'start'}); });
   const ec=el('wdCancel'); if(ec) ec.onclick=()=>{ wEditId=null; render(); };
   const ef=el('wdEditForm');
