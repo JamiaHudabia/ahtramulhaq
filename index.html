@@ -197,7 +197,7 @@ html[data-theme=classic] .bg,html[data-theme=classic] .cg,html[data-theme=classi
     <div class="brand">Hudabia Finance<span>Jamia Masjid Hudabia</span></div>
     <nav class="mainnav" id="navList" style="display:none;"></nav>
     <div class="langtog" id="langTog"><button data-l="en">EN</button><button data-l="ur">اردو</button></div>
-    <button class="logout-btn" id="finLogoutBtn" style="display:none;">Log Out</button>
+    <button class="logout-btn" id="finMineBtn" style="display:none;margin-inline-end:6px;">My login</button><button class="logout-btn" id="finLogoutBtn" style="display:none;">Log Out</button>
   </div>
 </div>
 <main>
@@ -226,6 +226,7 @@ const T = {
 };
 
 let financeOK=false, financeUser=null, financePass=null;
+let finSetupNeeded=false;
 let finRole='finance', fperms={}, colList=null, colLoading=false, colOpen=null;
 function can(k){ return finRole==='finance' || !!fperms[k]; }
 const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance'};
@@ -294,6 +295,7 @@ function renderNav(){
 function render(){
   el('navList').style.display = financeOK ? 'flex' : 'none';
   el('finLogoutBtn').style.display = financeOK ? 'inline-block' : 'none';
+  { const mb=el('finMineBtn'); mb.style.display = financeOK ? 'inline-block' : 'none'; mb.textContent = lang==='ur' ? 'میرا لاگ ان' : 'My login'; }
   const root = el('pageRoot');
   if(!financeOK){ root.innerHTML = renderLogin(); bindEvents(); return; }
   if(!allowedViews().length){ root.innerHTML=`<div class="card"><div class="empty">${lang==='ur'?'اس اکاؤنٹ کو ابھی کوئی اجازت نہیں دی گئی۔ مالک سے رابطہ کریں۔':'This account has no permissions yet. Please contact the owner.'}</div></div>`; bindEvents(); return; }
@@ -317,8 +319,10 @@ function renderLogin(){
     <div class="card" style="text-align:left;">
       <label>${T.username}</label><input id="finUser">
       <label>${T.password}</label><input id="finPass" type="password">
-      <div><button class="btn" id="finLoginBtn">${T.login}</button></div>
+      ${finSetupNeeded ? `<p style="font-size:13px;color:var(--muted);margin:6px 0 0;">${lang==='ur'?'ابھی کوئی فنانس اکاؤنٹ نہیں۔ نیا یوزر نیم اور پاس ورڈ (کم از کم 8 حروف) لکھ کر بنائیں۔':'No finance account yet. Type a new username and password (min 8 characters) to create it.'}</p>` : ''}
+      <div><button class="btn" id="finLoginBtn">${finSetupNeeded ? (lang==='ur'?'اکاؤنٹ بنائیں':'Create account') : T.login}</button></div>
       <div id="finErr" style="color:var(--bad);font-size:13px;margin-top:8px;"></div>
+      ${!finSetupNeeded ? `<div style="margin-top:14px;"><button class="btn secondary small" id="finResetBtn">${lang==='ur'?'اکاؤنٹ ری سیٹ کریں':'Reset account'}</button></div>` : ''}
     </div>
   </div>`;
 }
@@ -1205,6 +1209,12 @@ function bindEvents(){
     const u=el('finUser').value.trim(), p=el('finPass').value;
     if(!u||!p) return;
     try{
+      if(finSetupNeeded){
+        const cl = await sb.rpc('claim_finance', {p_username:u, p_password:p});
+        if(cl.error){ el('finErr').textContent = finErrMsg(cl.error); return; }
+        if(!cl.data){ finSetupNeeded=false; render(); return; }
+        finSetupNeeded=false;
+      }
       const {data, error} = await sb.rpc('verify_login', {p_username:u, p_password:p});
       if(error) throw error;
       if(data === 'finance' || data === 'collector'){
@@ -1216,6 +1226,22 @@ function bindEvents(){
     }catch(e){ showDebugError(e.message || String(e)); }
   };
 
+  const finResetBtn = el('finResetBtn');
+  if(finResetBtn) finResetBtn.onclick = async ()=>{
+    if(finResetBtn.dataset.armed==='1'){
+      const u=el('finUser').value.trim(), p=el('finPass').value;
+      try{
+        const {data, error} = await sb.rpc('reset_finance', {p_username:u, p_password:p});
+        if(error) throw error;
+        if(data){ const ex = await sb.rpc('finance_exists'); finSetupNeeded = !ex.data; render(); }
+        else { el('finErr').textContent = T.wrongCreds; finResetBtn.dataset.armed=''; finResetBtn.textContent = lang==='ur'?'اکاؤنٹ ری سیٹ کریں':'Reset account'; }
+      }catch(e){ showDebugError(e.message || String(e)); }
+    } else {
+      finResetBtn.dataset.armed='1';
+      el('finErr').textContent = lang==='ur' ? 'پہلے اوپر اپنا موجودہ یوزر نیم اور پاس ورڈ لکھیں، پھر دوبارہ دبائیں۔ آپ کا اکاؤنٹ ڈیلیٹ ہو جائے گا اور نیا بنا سکیں گے۔' : 'First type your CURRENT username and password above, then press again. Your account will be deleted so you can create a new one.';
+      finResetBtn.textContent = lang==='ur' ? 'تصدیق: دوبارہ دبائیں' : 'Confirm: press again';
+    }
+  };
   document.querySelectorAll('[data-rt]').forEach(b=> b.onclick = ()=>{ roznamchaType = b.dataset.rt; render(); });
 
   const finForm = el('finForm');
@@ -1296,6 +1322,25 @@ function bindEvents(){
 
 el('finLogoutBtn').onclick = ()=>{ finRole='finance'; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
 
+// ===================== MY LOGIN + RESET HELPERS =====================
+function finErrMsg(e){
+  const m=String((e&&e.message)||e), u=lang==='ur';
+  const M={username_taken:u?'یہ یوزر نیم پہلے سے استعمال میں ہے۔':'This username is already used.',invalid_username:u?'یوزر نیم 3 سے 30 حروف/ہندسے/فاصلہ، . یا _ ہو۔':'Username must be 3–30 letters, numbers, spaces, . or _',weak_password:u?'پاس ورڈ 8 سے 72 حروف کا ہو اور یوزر نیم جیسا نہ ہو۔':'Password must be 8–72 characters and not the same as the username.',unauthorized:u?'موجودہ یوزر نیم یا پاس ورڈ غلط ہے۔':'Wrong username or password.'};
+  for(const k in M){ if(m.includes(k)) return M[k]; } return m;
+}
+function openMyLogin(){
+  const u=lang==='ur'; const d=document.createElement('div');
+  d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px';
+  d.setAttribute('dir', u?'rtl':'ltr');
+  d.innerHTML=`<div class="card" style="max-width:420px;width:100%;margin:0;"><h3 style="margin-top:0">${u?'میرا یوزر نیم / پاس ورڈ تبدیل کریں':'Change my username / password'}</h3><p style="font-size:13px;color:var(--muted)">${u?'جو خانہ خالی چھوڑیں گے وہ وہی رہے گا۔':'Leave a field empty to keep it the same.'}</p><form novalidate autocomplete="off"><label>${u?'نیا یوزر نیم':'New username'}</label><input name="nu" autocomplete="off" autocapitalize="none" maxlength="30"><label>${u?'نیا پاس ورڈ (کم از کم 8 حروف)':'New password (min 8 characters)'}</label><input name="np" type="password" autocomplete="new-password" maxlength="72"><div class="err" id="mlErr"></div><div style="display:flex;gap:8px;"><button class="btn small" type="submit" style="margin:0">${u?'محفوظ کریں':'Save'}</button><button class="btn secondary small" type="button" id="mlX" style="margin:0">${u?'منسوخ':'Cancel'}</button></div></form></div>`;
+  document.body.appendChild(d); d.querySelector('#mlX').onclick=()=>d.remove();
+  d.querySelector('form').onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target), nu=String(f.get('nu')||'').trim(), np=String(f.get('np')||''); if(!nu&&!np){ d.remove(); return; }
+    try{ const {data,error}=await sb.rpc('change_credentials',{p_username:financeUser,p_password:financePass,p_new_username:nu,p_new_password:np}); if(error) throw error; if(data) financeUser=data; if(np) financePass=np; d.remove(); render(); }
+    catch(ex){ d.querySelector('#mlErr').textContent=finErrMsg(ex); } };
+}
+el('finMineBtn').onclick = openMyLogin;
+(async function(){ try{ const r=await sb.rpc('finance_exists'); if(!r.error && r.data===false){ finSetupNeeded=true; if(!financeOK) render(); } }catch(e){} })();
+
 renderNav();
 render();
 </script>
@@ -1346,5 +1391,36 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
 })();
 </script>
 <script>if("serviceWorker" in navigator&&location.protocol==="https:"){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
+<script>
+(function(){
+  var dp=null,box=null;
+  function ur(){try{return typeof lang!=='undefined'&&lang==='ur'}catch(e){return false}}
+  function standalone(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true}
+  var T={en:{b:'Install app',t:'Add to Home screen',a:'Tap the ⋮ menu (top right) in Chrome, then choose "Install app" or "Add to Home screen".',i:'In Safari tap the Share button, then "Add to Home Screen".',x:'Close'},
+         ur:{b:'ایپ انسٹال کریں',t:'ہوم اسکرین پر شامل کریں',a:'Chrome میں اوپر دائیں ⋮ مینو دبائیں، پھر "Install app" یا "Add to Home screen" چنیں۔',i:'Safari میں Share بٹن دبائیں، پھر "Add to Home Screen" چنیں۔',x:'بند کریں'}};
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;show()});
+  window.addEventListener('appinstalled',function(){hide()});
+  function hide(){if(box){box.remove();box=null}}
+  function show(){
+    if(standalone()||box) return; try{if(sessionStorage.getItem('pwa_x')==='1')return}catch(e){}
+    var l=T[ur()?'ur':'en']; box=document.createElement('div');
+    box.id='pwaBtn'; box.style.cssText='position:fixed;z-index:60;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);display:flex;gap:6px;align-items:center;background:#e8c872;color:#0E332C;border-radius:999px;padding:9px 10px 9px 14px;font:700 14px/1 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer';
+    if(window.innerWidth>860) box.style.bottom='18px';
+    box.innerHTML='<span id="pwaGo">📲 '+l.b+'</span><span id="pwaX" style="opacity:.6;padding:0 4px;font-size:16px">×</span>';
+    document.body.appendChild(box);
+    document.getElementById('pwaX').onclick=function(ev){ev.stopPropagation();try{sessionStorage.setItem('pwa_x','1')}catch(e){}hide()};
+    box.onclick=go;
+  }
+  function go(){
+    if(dp){dp.prompt();dp.userChoice.then(function(){dp=null;hide()});return}
+    var l=T[ur()?'ur':'en'],ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+    var m=document.createElement('div'); m.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px';
+    m.innerHTML='<div style="background:#fff;color:#0E332C;border-radius:16px;padding:20px;max-width:340px;text-align:center;font:600 15px/1.6 system-ui,sans-serif" dir="'+(ur()?'rtl':'ltr')+'"><div style="font-size:18px;font-weight:800;margin-bottom:8px">📲 '+l.t+'</div>'+(ios?l.i:l.a)+'<div><button style="margin-top:14px;padding:9px 22px;border:0;border-radius:999px;background:#0E332C;color:#fff;font-weight:700">'+l.x+'</button></div></div>';
+    m.onclick=function(){m.remove()}; document.body.appendChild(m);
+  }
+  window.pwaInstall=go;
+  if(!standalone()) setTimeout(function(){if(!dp)show()},2500);
+})();
+</script>
 </body>
 </html>
