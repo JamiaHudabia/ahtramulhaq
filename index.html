@@ -224,7 +224,7 @@ const T = {
   username:"Username", password:"Password", login:"Log In", wrongCreds:"Incorrect username or password.", lockedMsg:"Too many wrong attempts. Please wait 15 to 30 minutes and try again.",
   totalIncome:"Total Income", totalExpense:"Total Expense", balance:"Balance",
   addEntry:"Add Entry", type:"Type", income:"Income", expense:"Expense", category:"Category",
-  amount:"Amount (PKR)", date:"Date", note:"Note", ledger:"Ledger", exportCsv:"Export CSV", noEntries:"No entries yet.",
+  amount:"Amount (PKR)", date:"Date", note:"Note", ledger:"Ledger", exportCsv:"Download Word", noEntries:"No entries yet.",
   fillRequired:"Please fill in the required fields.", delete:"Delete",
   catDonation:"Donation", catZakat:"Zakat/Sadaqah", catUtility:"Utility Bill", catSalary:"Staff Salary", catMaintenance:"Maintenance", catOther:"Other (type below)",
   monthlySummary:"Monthly Summary", month:"Month",
@@ -543,6 +543,20 @@ function catFields(prefix, current){
 }
 function readCat(f,prefix){ const v=f.get(prefix+'Cat'); return v==='__other' ? String(f.get(prefix+'CatOther')||'').trim() : v; }
 
+
+function wordDoc(filename,title,body,landscape){
+  const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(title)}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]--><style>@page Section1{size:${landscape?'841.9pt 595.3pt':'595.3pt 841.9pt'};mso-page-orientation:${landscape?'landscape':'portrait'};margin:28pt}div.Section1{page:Section1}body{font-family:Arial,"Noto Naskh Arabic","Jameel Noori Nastaleeq",sans-serif}h1{font-size:16pt;text-align:center;margin:0}h2{font-size:12pt;text-align:center;margin:2pt 0 8pt;font-weight:normal}table{border-collapse:collapse;width:100%}td,th{border:1px solid #555;padding:2pt 4pt;font-size:10pt}th{background:#e8e8e8}</style></head><body><div class="Section1"><h1>Jamia Masjid Hudabia · جامع مسجد حدیبیہ</h1><h2>${esc(title)}</h2>${body}</div></body></html>`;
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿',html],{type:'application/msword;charset=utf-8'})); a.download=filename+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+  try{ toast('Downloaded'); }catch(e){}
+}
+function openReminders(){
+  const nowM=todayPK().slice(0,7); const list=donorsSummary().filter(d=>d.months.size && !d.months.has(nowM));
+  const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML=`<div class="card" style="max-width:480px;width:100%;margin:0;max-height:90vh;overflow:auto;"><h3 style="margin-top:0;">WhatsApp reminders — ${esc(fmtMonth(nowM))}</h3><p class="hint">Donors whose raseed for this month has not been issued yet.</p>${list.length?list.map(x=>{ const wa=waNumber(x.contact); return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ddd;"><div>${esc(x.name)}<div class="hint">${esc(x.contact||'')}</div></div>${wa?`<a class="btn small" style="margin:0;text-decoration:none;" target="_blank" rel="noopener" href="${remindLink(x)}">WhatsApp</a>`:'<span class="hint">No number</span>'}</div>`; }).join(''):'<div class="empty">Everyone has paid this month.</div>'}<div style="margin-top:12px;"><button class="btn secondary small" id="rmX" style="margin:0;">Close</button></div></div>`;
+  document.body.appendChild(d); d.querySelector('#rmX').onclick=()=>d.remove(); d.onclick=e=>{ if(e.target===d) d.remove(); };
+}
+function remindLink(d){ return 'https://wa.me/'+waNumber(d.contact)+'?text='+encodeURIComponent('Assalam o Alaikum '+d.name+'. Apki raseed ni ai abhi tk, kheriyat hai? - Jamia Masjid Hudabia'); }
+
 function donorsSummary(){
   const map=new Map();
   receipts.forEach(r=>{
@@ -640,7 +654,7 @@ function renderListInner(){
   const liveList=list.filter(r=>!r.cancelled), total=liveList.reduce((s,r)=>s+r.amount,0);
   const months=[...new Set(receipts.map(r=>r.forMonth||r.date.slice(0,7)))].sort().reverse();
   return `<div class="card">
-    <h3>All Receipts <button class="btn secondary small" id="rcCsv">Export CSV</button> <button class="btn small" id="rcSheetBtn">Print 4 per page</button></h3>
+    <h3>All Receipts <button class="btn secondary small" id="rcCsv">Download Word</button> <button class="btn small" id="rcSheetBtn">Print 4 per page</button></h3>
     <div class="grid2" style="margin-bottom:6px;">
       <div><input id="raseedSearch" placeholder="Search name, receipt no, code, mobile…" value="${esc(raseedSearch)}"></div>
       <div><select id="raseedMonth"><option value="">All months</option>${months.map(m=>`<option value="${esc(m)}" ${raseedMonth===m?'selected':''}>${esc(fmtMonth(m))}</option>`).join('')}</select></div>
@@ -697,7 +711,7 @@ function renderDonors(){
         : '<div class="empty">No monthly chanda receipts for this donor yet.</div>'}
     </div>`;
   }
-  return `${detail}<div class="card"><h3>Donors</h3>
+  return `${detail}<div class="card"><h3>Donors <button class="btn small" id="dnRemind">WhatsApp reminders</button></h3>
     ${donors.length?`<div class="tablewrap"><table><tr><th>Donor</th><th>Receipts</th><th>Total</th><th>Months paid / due</th><th>Last</th><th></th></tr>
       ${donors.map(d=>{ const st=donorMonthStatus(d); const link=checkLink(d.code);
         const msg='Assalam o Alaikum '+d.name+'. Jamia Masjid Hudabia: apni chanda ki receipts yahan dekhein (private link): '+link;
@@ -706,7 +720,7 @@ function renderDonors(){
         <td>${esc(d.name)}<div class="hint">${esc(d.contact||'')}</div></td><td>${d.count}</td><td>Rs ${d.total.toLocaleString()}</td>
         <td>${st.paid.length?`<span class="chip ok">${st.paid.length} paid</span> <span class="chip ${st.due.length?'bad':'ok'}">${st.due.length} due</span>`:'—'}</td>
         <td>${esc(d.last)}</td>
-        <td class="row-actions"><button class="dnView" data-id="${esc(d.id)}">View</button><button class="dnCopy" data-link="${esc(link)}">Copy link</button>${wa?`<a class="walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}</td></tr>`; }).join('')}
+        <td class="row-actions"><button class="dnView" data-id="${esc(d.id)}">View</button><button class="dnCopy" data-link="${esc(link)}">Copy link</button>${wa?`<a class="walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}${(wa&&d.months.size&&!d.months.has(todayPK().slice(0,7)))?`<a class="walink" target="_blank" rel="noopener" href="${remindLink(d)}">Remind</a>`:''}</td></tr>`; }).join('')}
     </table></div>` : '<div class="empty">Donors appear here after the first raseed is issued.</div>'}
   </div>`;
 }
@@ -767,10 +781,8 @@ function wireListControls(){
   if(s) s.oninput=()=>{ raseedSearch=s.value; refreshListKeepFocus(); };
   if(m) m.onchange=()=>{ raseedMonth=m.value; refreshList(); };
   if(c) c.onclick=()=>{
-    const rows=[['Receipt No','Date','Donor','Mobile','Category','For Month','Amount','Note'],
-      ...filteredReceipts().filter(r=>!r.cancelled).map(r=>[r.no,csvSafe(r.date),csvSafe(r.name),csvSafe(r.contact),csvSafe(r.category),csvSafe(r.forMonth),r.amount,csvSafe(r.note)])];
-    const csv=rows.map(x=>x.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='raseed-receipts.csv'; a.click();
+    const rows=filteredReceipts().filter(r=>!r.cancelled).map(r=>`<tr><td>${esc(r.no)}</td><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${esc(r.contact)}</td><td>${esc(r.category)}</td><td>${esc(r.forMonth)}</td><td>${esc(r.amount)}</td><td>${esc(r.note)}</td></tr>`).join('');
+    wordDoc('raseed-receipts-'+todayPK(),'Receipts (Raseed) — '+todayPK(),`<table><tr><th>No</th><th>Date</th><th>Donor</th><th>Mobile</th><th>Category</th><th>For month</th><th>Amount</th><th>Note</th></tr>${rows}</table>`,true);
   };
 }
 function refreshListKeepFocus(){
@@ -842,6 +854,7 @@ function bindRaseedEvents(){
   document.querySelectorAll('.dnView').forEach(b=> b.onclick=()=>{ donorDetailId=b.dataset.id; render(); });
   const dnClose=el('dnClose'); if(dnClose) dnClose.onclick=()=>{ donorDetailId=null; render(); };
   document.querySelectorAll('.dnCopy').forEach(b=> b.onclick=()=> copyText(b.dataset.link));
+  { const rb=el('dnRemind'); if(rb) rb.onclick=openReminders; }
 
   // receipt page
   const rcBack=el('rcBack'); if(rcBack) rcBack.onclick=()=>{ receiptShown=null; render(); };
@@ -862,7 +875,7 @@ const UR_EXACT={
 'Incorrect username or password.':'صارف نام یا پاس ورڈ غلط ہے۔','Too many wrong attempts. Please wait 15 to 30 minutes and try again.':'بہت زیادہ غلط کوششیں۔ 15 سے 30 منٹ بعد دوبارہ کوشش کریں۔',
 'Total Income':'کل آمدنی','Total Expense':'کل خرچ','Balance':'بیلنس','Add Entry':'اندراج شامل کریں','Type':'قسم','Income':'آمدنی','Expense':'خرچ',
 'Category':'زمرہ','Category *':'زمرہ *','Amount (PKR)':'رقم (روپے)','Amount (PKR) *':'رقم (روپے) *','Amount':'رقم','Date':'تاریخ','Date received *':'وصولی کی تاریخ *','Note':'نوٹ','Note (optional)':'نوٹ (اختیاری)',
-'Ledger':'کھاتہ','Export CSV':'CSV ایکسپورٹ','No entries yet.':'ابھی کوئی اندراج نہیں۔','Please fill in the required fields.':'براہ کرم ضروری خانے پُر کریں۔','Delete':'حذف کریں',
+'Ledger':'کھاتہ','Download Word':'CSV ایکسپورٹ','No entries yet.':'ابھی کوئی اندراج نہیں۔','Please fill in the required fields.':'براہ کرم ضروری خانے پُر کریں۔','Delete':'حذف کریں',
 'Donation':'عطیہ','Zakat/Sadaqah':'زکوٰۃ / صدقہ','Zakat':'زکوٰۃ','Sadaqah':'صدقہ','Fitra':'فطرہ','General Donation':'عام عطیہ','Utility Bill':'یوٹیلیٹی بل','Staff Salary':'عملے کی تنخواہ','Salary':'تنخواہ','Maintenance':'مرمت و دیکھ بھال',
 'Other (type below)':'دیگر (نیچے لکھیں)','Other':'دیگر','Monthly Chanda':'ماہانہ چندہ','Monthly Summary':'ماہانہ خلاصہ','Month':'مہینہ',
 'Details':'تفصیل','e.g. Friday donation, electricity bill':'مثلاً جمعہ کا عطیہ، بجلی کا بل','Page No.':'صفحہ نمبر','Total':'کل','Print':'پرنٹ','Review Before Printing':'پرنٹ سے پہلے جائزہ','Cancel':'منسوخ',
@@ -1288,10 +1301,8 @@ function bindEvents(){
   });
   const csvBtn = el('csvBtn');
   if(csvBtn) csvBtn.onclick = ()=>{
-    const rows=[['Date','Type','Category','Amount','Note','Receipt No'], ...finance.map(f=>[csvSafe(f.date),csvSafe(f.type),csvSafe(f.category),f.amount,csvSafe(f.note||''),csvSafe(f.receiptNo||'')])];
-    const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv],{type:'text/csv'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='finance-ledger.csv'; a.click();
+    const rows=finance.map(f=>`<tr><td>${esc(f.date)}</td><td>${esc(f.type)}</td><td>${esc(f.category)}</td><td>${esc(f.amount)}</td><td>${esc(f.note||'')}</td><td>${esc(f.receiptNo||'')}</td></tr>`).join('');
+    wordDoc('finance-ledger-'+todayPK(),'Ledger — '+todayPK(),`<table><tr><th>Date</th><th>Type</th><th>Category</th><th>Amount</th><th>Note</th><th>Receipt No</th></tr>${rows}</table>`,false);
   };
 
   const roznForm = el('roznForm');
