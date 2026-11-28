@@ -2,14 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://upoegzpuuwrgmcyfgtez.supabase.co wss://upoegzpuuwrgmcyfgtez.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'self' blob:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style id="fbk">html{display:none}</style><script>if(self===top){var _s=document.getElementById('fbk');_s.parentNode.removeChild(_s)}else{try{top.location=self.location}catch(e){}}</script><noscript><style>html{display:block!important}</style></noscript>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hudabia Finance</title>
 <meta name="description" content="Hudabia Finance: donations (wasooli), receipts (raseed), roznamcha and totals for Jamia Masjid Hudabia. Authorised users only.">
 <meta name="robots" content="noindex"><link rel="icon" href="icon-192.png"><meta name="format-detection" content="telephone=yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Work+Sans:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="vendor-supabase.js"></script>
+<script src="vendor-qrcode.js"></script>
 <style>
   :root{
     --teal-950:#0B2622; --teal-900:#0E332C; --teal-800:#154A40; --teal-700:#1C5C4F;
@@ -217,7 +220,7 @@ html[data-theme=classic] .bg,html[data-theme=classic] .cg,html[data-theme=classi
 <script>
 const SUPABASE_URL = "https://upoegzpuuwrgmcyfgtez.supabase.co";
 const SUPABASE_KEY = "sb_publishable_mJNXmVJV90NIFJUNVW_Dig_2wPCQcE_";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storage:undefined}});
 
 const T = {
   dashboard:"Dashboard", roznamcha:"Roz Namcha", totals:"Totals",
@@ -234,6 +237,99 @@ const T = {
   entryAddedProfit:"Entry added. You are currently in Profit of", entryAddedLoss:"Entry added. You are currently in Loss of",
   receiptNo:"Receipt No.", donor:"Donor", raseed:"Raseed"
 };
+
+/* ===== Two-step verification (TOTP) + 12-hour session token ===== */
+let sessTok=false;
+function mfaL(){ return (typeof lang!=='undefined'&&lang==='ur') ? {
+ title:'دو مرحلہ تصدیق', askNote:'اپنی آتھنٹیکیٹر ایپ کا 6 ہندسوں کا کوڈ لکھیں۔', code:'6 ہندسوں کا کوڈ', ok:'تصدیق', cancel:'منسوخ', bad:'کوڈ غلط ہے۔ دوبارہ کوشش کریں۔',
+ locked:'بہت زیادہ غلط کوڈ۔ 15 منٹ بعد کوشش کریں۔', on:'آن ہے', off:'بند ہے', turnOn:'آن کریں', turnOff:'بند کریں',
+ setupNote:'1) گوگل آتھنٹیکیٹر (یا کوئی بھی آتھنٹیکیٹر ایپ) انسٹال کریں۔ 2) نیچے کا QR اسکین کریں یا چابی ہاتھ سے لکھیں۔ 3) ایپ میں نظر آنے والا 6 ہندسوں کا کوڈ لکھ کر تصدیق کریں۔',
+ key:'خفیہ چابی', done:'دو مرحلہ تصدیق آن ہو گئی۔ براہِ کرم دوبارہ لاگ ان کریں۔', offDone:'دو مرحلہ تصدیق بند ہو گئی۔ براہِ کرم دوبارہ لاگ ان کریں۔',
+ offNote:'بند کرنے کے لیے اپنا موجودہ 6 ہندسوں کا کوڈ لکھیں۔', fail:'کچھ غلط ہو گیا۔' } : {
+ title:'Two-step verification', askNote:'Enter the 6-digit code from your authenticator app.', code:'6-digit code', ok:'Confirm', cancel:'Cancel', bad:'Wrong code. Please try again.',
+ locked:'Too many wrong codes. Please wait 15 minutes.', on:'On', off:'Off', turnOn:'Turn on', turnOff:'Turn off',
+ setupNote:'1) Install Google Authenticator (or any authenticator app). 2) Scan the QR code below, or type the key by hand. 3) Enter the 6-digit code shown in the app to finish.',
+ key:'Secret key', done:'Two-step verification is ON. Please log in again.', offDone:'Two-step verification is OFF. Please log in again.',
+ offNote:'Enter your current 6-digit code to turn it off.', fail:'Something went wrong.' };
+}
+function mfaOverlay(inner){
+  const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:14px';
+  d.setAttribute('dir',(typeof lang!=='undefined'&&lang==='ur')?'rtl':'ltr');
+  d.innerHTML='<div class="card" style="max-width:380px;width:100%;margin:0;max-height:92vh;overflow:auto">'+inner+'</div>'; document.body.appendChild(d); return d;
+}
+function mfaCodeForm(L, note, extra){
+  return '<h3 style="margin-top:0">'+L.title+'</h3><p style="font-size:13px;color:var(--muted)">'+note+'</p>'+(extra||'')+'<form novalidate autocomplete="off"><input name="c" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="one-time-code" placeholder="'+L.code+'" style="text-align:center;letter-spacing:6px;font-size:20px"><div class="mfaErr" style="color:#e66;font-size:13px;min-height:18px;margin-top:6px"></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="margin:0">'+L.ok+'</button><button type="button" class="btn secondary mfaX" style="margin:0">'+L.cancel+'</button></div></form>';
+}
+function mfaAsk(u,p){
+  return new Promise(resolve=>{
+    const L=mfaL(); const d=mfaOverlay(mfaCodeForm(L,L.askNote));
+    const er=d.querySelector('.mfaErr'), inp=d.querySelector('input'); inp.focus();
+    d.querySelector('.mfaX').onclick=()=>{ d.remove(); resolve(null); };
+    d.querySelector('form').onsubmit=async e=>{
+      e.preventDefault(); er.textContent=''; const c=inp.value.replace(/\s/g,'');
+      if(!/^\d{6}$/.test(c)){ er.textContent=L.bad; return; }
+      try{
+        const {data,error}=await sb.rpc('mfa_login',{p_username:u,p_password:p,p_code:c}); if(error) throw error;
+        const r=data&&data[0];
+        if(r&&r.r_token){ d.remove(); resolve(r); }
+        else if(r&&r.r_role==='locked'){ d.remove(); resolve({locked:true}); }
+        else { er.textContent=L.bad; inp.value=''; inp.focus(); }
+      }catch(ex){ er.textContent=L.bad; }
+    };
+  });
+}
+/* login helper: if the server says 'mfa', ask for the code and swap the password for a 12h session token */
+async function mfaGate(u,p,data,errEl,lockedMsg){
+  if(data!=='mfa') return {role:data,pw:p};
+  const r=await mfaAsk(u,p); if(!r) return null;
+  if(r.locked){ if(errEl) errEl.textContent=lockedMsg||mfaL().locked; return null; }
+  sessTok=true; return {role:r.r_role,pw:r.r_token};
+}
+function mfaBye(u,p){
+  if(sessTok && u && p){ try{ sb.rpc('logout_session',{p_username:u,p_token:p}).then(()=>{},()=>{}); }catch(e){} }
+  sessTok=false;
+}
+function mfaIssuer(){ return (location.pathname||'').indexOf('ahtramulhaq')>=0 ? 'Jamia Hudabia Finance' : 'Jamia Hudabia'; }
+async function mfaTurnOn(getU,getP,host,after){
+  const L=mfaL(); let s='';
+  try{ const {data,error}=await sb.rpc('mfa_begin',{p_username:getU(),p_password:getP()}); if(error) throw error; s=String(data||''); }catch(e){ toast(L.fail,'err'); return; }
+  const uri='otpauth://totp/'+encodeURIComponent(mfaIssuer()+':'+getU())+'?secret='+s+'&issuer='+encodeURIComponent(mfaIssuer())+'&algorithm=SHA1&digits=6&period=30';
+  const d=mfaOverlay(mfaCodeForm(L,L.setupNote,'<div class="mfaQR" style="display:flex;justify-content:center;background:#fff;padding:8px;border-radius:10px;margin:6px 0"></div><div style="font-size:12px;color:var(--muted)">'+L.key+':</div><div class="mfaKey" dir="ltr" style="font-family:monospace;font-size:14px;word-break:break-all;margin:2px 0 10px;user-select:all"></div>'));
+  d.querySelector('.mfaKey').textContent=s.replace(/(.{4})/g,'$1 ').trim();
+  try{ new QRCode(d.querySelector('.mfaQR'),{text:uri,width:176,height:176,correctLevel:QRCode.CorrectLevel.M}); }catch(e){}
+  const er=d.querySelector('.mfaErr'), inp=d.querySelector('input'); inp.focus();
+  d.querySelector('.mfaX').onclick=()=>d.remove();
+  d.querySelector('form').onsubmit=async e=>{
+    e.preventDefault(); er.textContent=''; const c=inp.value.replace(/\s/g,'');
+    if(!/^\d{6}$/.test(c)){ er.textContent=L.bad; return; }
+    try{ const {data,error}=await sb.rpc('mfa_confirm',{p_username:getU(),p_password:getP(),p_code:c}); if(error) throw error;
+      if(data===true){ d.remove(); if(host) host.remove(); toast(L.done,'ok'); after(); } else { er.textContent=L.bad; inp.value=''; inp.focus(); }
+    }catch(ex){ er.textContent=L.bad; }
+  };
+}
+function mfaTurnOff(getU,getP,host,after){
+  const L=mfaL(); const d=mfaOverlay(mfaCodeForm(L,L.offNote));
+  const er=d.querySelector('.mfaErr'), inp=d.querySelector('input'); inp.focus();
+  d.querySelector('.mfaX').onclick=()=>d.remove();
+  d.querySelector('form').onsubmit=async e=>{
+    e.preventDefault(); er.textContent=''; const c=inp.value.replace(/\s/g,'');
+    if(!/^\d{6}$/.test(c)){ er.textContent=L.bad; return; }
+    try{ const {data,error}=await sb.rpc('mfa_disable',{p_username:getU(),p_password:getP(),p_code:c}); if(error) throw error;
+      if(data===true){ d.remove(); if(host) host.remove(); toast(L.offDone,'ok'); after(); } else { er.textContent=L.bad; inp.value=''; inp.focus(); }
+    }catch(ex){ er.textContent=L.bad; }
+  };
+}
+async function mfaInject(host,getU,getP,after){
+  if(!host) return; const card=host.querySelector('.card'); if(!card) return; const L=mfaL();
+  const box=document.createElement('div'); box.className='mfaBox'; box.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid rgba(128,128,128,.3)';
+  box.innerHTML='<div style="font-weight:700;font-size:14px">'+L.title+'</div><div style="display:flex;align-items:center;gap:10px;margin-top:6px"><span class="mfaSt" style="font-size:13px;color:var(--muted)">…</span><button type="button" class="btn secondary small mfaBtn" style="margin:0" disabled>…</button></div>';
+  card.appendChild(box);
+  const st=box.querySelector('.mfaSt'), bt=box.querySelector('.mfaBtn'); let on=false;
+  try{ const {data,error}=await sb.rpc('mfa_status',{p_username:getU(),p_password:getP()}); if(error) throw error; on=!!data; }catch(e){ box.remove(); return; }
+  st.textContent=on?L.on:L.off; bt.textContent=on?L.turnOff:L.turnOn; bt.disabled=false;
+  bt.onclick=()=> on ? mfaTurnOff(getU,getP,host,after) : mfaTurnOn(getU,getP,host,after);
+}
+/* ===== end two-step verification ===== */
 
 let financeOK=false, financeUser=null, financePass=null;
 let finSetupNeeded=false;
@@ -1246,13 +1342,15 @@ function bindEvents(){
         if(!cl.data){ finSetupNeeded=false; render(); return; }
         finSetupNeeded=false;
       }
-      const {data, error} = await sb.rpc('verify_login', {p_username:u, p_password:p});
+      const {data:data0, error} = await sb.rpc('verify_login', {p_username:u, p_password:p});
       if(error) throw error;
+      const g = await mfaGate(u,p,data0,el('finErr'),T.lockedMsg); if(!g) return;
+      const data = g.role;
       if(data === 'finance' || data === 'collector'){
         let pr={role:data,perms:{}};
-        try{ const r=await sb.rpc('fin_my_perms',{p_username:u,p_password:p}); if(r.error) throw r.error; pr=r.data||pr; }catch(e2){ if(data!=='finance'){ el('finErr').textContent=T.wrongCreds; return; } }
+        try{ const r=await sb.rpc('fin_my_perms',{p_username:u,p_password:g.pw}); if(r.error) throw r.error; pr=r.data||pr; }catch(e2){ if(data!=='finance'){ el('finErr').textContent=T.wrongCreds; return; } }
         finRole=pr.role==='collector'?'collector':'finance'; fperms=pr.perms||{};
-        financeUser=u; financePass=p; financeOK=true; financeView=allowedViews()[0]||'dashboard'; await loadFinanceData(); renderNav(); render(); }
+        financeUser=u; financePass=g.pw; financeOK=true; financeView=allowedViews()[0]||'dashboard'; await loadFinanceData(); renderNav(); render(); }
       else { el('finErr').textContent = data === 'locked' ? T.lockedMsg : T.wrongCreds; }
     }catch(e){ showDebugError(e.message || String(e)); }
   };
@@ -1349,7 +1447,7 @@ function bindEvents(){
   });
 }
 
-el('finLogoutBtn').onclick = ()=>{ finRole='finance'; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
+el('finLogoutBtn').onclick = ()=>{ mfaBye(financeUser,financePass); finRole='finance'; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
 
 const FPH_RE=/(?:\+92|0092|92|0)3\d{2}[- ]?\d{7}/g;
 function finLinkify(root){
@@ -1376,9 +1474,9 @@ function openMyLogin(){
   d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px';
   d.setAttribute('dir', u?'rtl':'ltr');
   d.innerHTML=`<div class="card" style="max-width:420px;width:100%;margin:0;"><h3 style="margin-top:0">${u?'میرا یوزر نیم / پاس ورڈ تبدیل کریں':'Change my username / password'}</h3><p style="font-size:13px;color:var(--muted)">${u?'جو خانہ خالی چھوڑیں گے وہ وہی رہے گا۔':'Leave a field empty to keep it the same.'}</p><form novalidate autocomplete="off"><label>${u?'نیا یوزر نیم':'New username'}</label><input name="nu" autocomplete="off" autocapitalize="none" maxlength="30"><label>${u?'نیا پاس ورڈ (کم از کم 8 حروف)':'New password (min 8 characters)'}</label><input name="np" type="password" autocomplete="new-password" maxlength="72"><div class="err" id="mlErr"></div><div style="display:flex;gap:8px;"><button class="btn small" type="submit" style="margin:0">${u?'محفوظ کریں':'Save'}</button><button class="btn secondary small" type="button" id="mlX" style="margin:0">${u?'منسوخ':'Cancel'}</button></div></form></div>`;
-  document.body.appendChild(d); d.querySelector('#mlX').onclick=()=>d.remove();
+  document.body.appendChild(d); d.querySelector('#mlX').onclick=()=>d.remove(); mfaInject(d,()=>financeUser,()=>financePass,()=>el('finLogoutBtn').click());
   d.querySelector('form').onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target), nu=String(f.get('nu')||'').trim(), np=String(f.get('np')||''); if(!nu&&!np){ d.remove(); return; }
-    try{ const {data,error}=await sb.rpc('change_credentials',{p_username:financeUser,p_password:financePass,p_new_username:nu,p_new_password:np}); if(error) throw error; if(data) financeUser=data; if(np) financePass=np; d.remove(); render(); }
+    try{ const {data,error}=await sb.rpc('change_credentials',{p_username:financeUser,p_password:financePass,p_new_username:nu,p_new_password:np}); if(error) throw error; if(data) financeUser=data; if(np && !sessTok) financePass=np; d.remove(); render(); }
     catch(ex){ d.querySelector('#mlErr').textContent=finErrMsg(ex); } };
 }
 el('finMineBtn').onclick = openMyLogin;
