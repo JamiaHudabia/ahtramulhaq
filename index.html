@@ -697,6 +697,30 @@ async function guardedPrint(ids){
 }
 /* ===== end print-once guard ===== */
 
+
+/* ===== auto defaults: amount + month come from the donor, no typing needed ===== */
+function donorDefaults(d){
+  const w=(wDonors||[]).find(x=>x.id===d.id);
+  let amount=w&&w.amount>0?w.amount:0;
+  if(!amount){ const last=receipts.filter(r=>r.donorId===d.id&&!r.cancelled).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]; if(last) amount=last.amount; }
+  let m=todayPK().slice(0,7), y=Number(m.slice(0,4)), mo=Number(m.slice(5,7));
+  for(let i=0;i<12 && d.months.has(y+'-'+String(mo).padStart(2,'0'));i++){ mo++; if(mo>12){ mo=1; y++; } }
+  return {amount, month:y+'-'+String(mo).padStart(2,'0')};
+}
+async function quickRaseed(donorId){
+  const d=donorsSummary().find(x=>x.id===donorId); if(!d) return;
+  const df=donorDefaults(d); if(!(df.amount>0)){ toast('Set a monthly amount for this donor first.','err'); return; }
+  try{
+    const {data,error}=await sb.rpc('issue_receipt_v2',{p_username:financeUser,p_password:financePass,p_donor_id:d.id,p_name:d.name,p_contact:d.contact||'',
+      p_category:'Monthly Chanda',p_amount:df.amount,p_date:todayPK(),p_for_month:df.month,p_note:''});
+    if(error) throw error;
+    const row=Array.isArray(data)?data[0]:data;
+    await loadFinanceData();
+    receiptShown = receipts.find(r=>r.id===row.finance_id) || mapReceipt(row);
+    raseedView='list'; render();
+  }catch(ex){ const m=rcErrMsg(ex); if(m) toast(m,'err'); else toast('Could not issue the raseed.','err'); }
+}
+
 function donorsSummary(){
   const map=new Map();
   receipts.forEach(r=>{
@@ -861,7 +885,7 @@ function renderDonors(){
         <td>${esc(d.name)}<div class="hint">${esc(d.contact||'')}</div></td><td>${d.count}</td><td>Rs ${d.total.toLocaleString()}</td>
         <td>${st.paid.length?`<span class="chip ok">${st.paid.length} paid</span> <span class="chip ${st.due.length?'bad':'ok'}">${st.due.length} due</span>`:'—'}</td>
         <td>${esc(d.last)}</td>
-        <td class="row-actions"><button class="dnView" data-id="${esc(d.id)}">View</button><button class="dnCopy" data-link="${esc(link)}">Copy link</button>${wa?`<a class="walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}${(wa&&d.months.size&&!d.months.has(todayPK().slice(0,7)))?`<a class="walink" target="_blank" rel="noopener" href="${remindLink(d)}">Remind</a>`:''}</td></tr>`; }).join('')}
+        <td class="row-actions">${(can('raseed_issue')&&donorDefaults(d).amount>0)?`<button class="dnQuick" data-id="${esc(d.id)}" title="Issue this month's raseed in one tap">⚡ Raseed Rs ${donorDefaults(d).amount.toLocaleString()}</button>`:''}<button class="dnView" data-id="${esc(d.id)}">View</button><button class="dnCopy" data-link="${esc(link)}">Copy link</button>${wa?`<a class="walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}${(wa&&d.months.size&&!d.months.has(todayPK().slice(0,7)))?`<a class="walink" target="_blank" rel="noopener" href="${remindLink(d)}">Remind</a>`:''}</td></tr>`; }).join('')}
     </table></div>` : '<div class="empty">No donors yet. Donors added in Wasooli also appear here.</div>'}
   </div>`;
 }
@@ -942,9 +966,12 @@ function bindRaseedEvents(){
     const dSel=el('issDonor'), nameI=el('issName'), contI=el('issContact');
     dSel.onchange=()=>{
       const d=donorsSummary().find(x=>x.id===dSel.value);
-      if(d){ nameI.value=d.name; contI.value=d.contact||''; nameI.disabled=true; contI.disabled=true; }
+      if(d){ nameI.value=d.name; contI.value=d.contact||''; nameI.disabled=true; contI.disabled=true;
+        const df=donorDefaults(d); const am=issueForm.querySelector('[name=amount]'); if(am&&df.amount>0) am.value=df.amount;
+        const fy=issueForm.querySelector('[name=issFm_y]'), fm=issueForm.querySelector('[name=issFm_m]'); if(fy&&fm){ fy.value=df.month.slice(0,4); fm.value=String(Number(df.month.slice(5,7))); } }
       else { nameI.value=''; contI.value=''; nameI.disabled=false; contI.disabled=false; }
     };
+    nameI.addEventListener('input',()=>{ if(dSel.value) return; const q=nameI.value.trim().toLowerCase(); if(q.length<3) return; const hit=donorsSummary().filter(x=>String(x.name).trim().toLowerCase()===q); if(hit.length===1){ dSel.value=hit[0].id; dSel.onchange(); } });
     issueForm.onsubmit=async e=>{
       e.preventDefault();
       const f=new FormData(issueForm), err=el('issErr'); err.textContent='';
@@ -993,6 +1020,7 @@ function bindRaseedEvents(){
   }
 
   // donors
+  document.querySelectorAll('.dnQuick').forEach(b=> b.onclick=()=>{ b.disabled=true; quickRaseed(b.dataset.id); });
   document.querySelectorAll('.dnView').forEach(b=> b.onclick=()=>{ donorDetailId=b.dataset.id; render(); });
   const dnClose=el('dnClose'); if(dnClose) dnClose.onclick=()=>{ donorDetailId=null; render(); };
   document.querySelectorAll('.dnCopy').forEach(b=> b.onclick=()=> copyText(b.dataset.link));
