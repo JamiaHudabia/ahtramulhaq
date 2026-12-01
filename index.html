@@ -101,6 +101,7 @@
   .slip .f.ser{font-weight:800;font-size:3.7cqw;color:#111}
   .slip .f.nm{font-size:3.1cqw;padding-bottom:0} .slip .f.ds{font-size:2.3cqw;color:#2b3a55;justify-content:flex-start;padding-bottom:.2cqw}
   .slip .slipqr{position:absolute;background:#fff;padding:.5cqw;border-radius:.6cqw} .slip .slipqr img,.slip .slipqr canvas{width:100%!important;height:auto!important;display:block}
+  .slip.sl-en .f.nm,.slip.sl-en .f.ds{font-family:'Work Sans',Arial,sans-serif;direction:ltr;justify-content:flex-end}
   .slip .qrt{position:absolute;font-size:2.1cqw;line-height:1.7;color:#2b3a55}
   .slipsingle{max-width:760px;margin:0 auto;box-shadow:0 4px 18px rgba(0,0,0,.25)}
   .mini-sheet{display:grid;grid-template-columns:repeat(2,96mm);grid-auto-rows:137mm;gap:1mm;justify-content:center;margin:0 auto 14px;page:slips}
@@ -348,8 +349,8 @@ let wInit=false, wMonth='', wView='board', wBoard=[], wBoardKey=null, wLoading=f
 let finance=[];
 let roznamchaType='income', roznamchaPrintMode=false, roznamchaEditRows=null, roznamchaPrintLang='en';
 let bq={loaded:false,amt:0,n:0};
-let rcSel=new Set(), receiptSheet=null, printCounts={};
-let receipts=[], raseedView='list', receiptShown=null, receiptEditId=null, raseedSearch='', raseedMonth='', donorDetailId=null;
+let rcSel=new Set(), receiptSheet=null, printCounts={}, allDonors=[], donorQ='', slipLang=(function(){ try{ return localStorage.getItem('slipLang')==='en'?'en':'ur'; }catch(e){ return 'ur'; } })();
+let receipts=[], raseedView='donors', receiptShown=null, receiptEditId=null, raseedSearch='', raseedMonth='', donorDetailId=null;
 
 const el = id => document.getElementById(id);
 
@@ -380,7 +381,7 @@ async function loadFinanceData(){
     finance = (data||[]).map(f=>({id:f.id, type:f.type, category:f.category, amount:f.amount, date:f.date, note:f.note, receiptNo:f.receipt_no}));
   }catch(e){ showDebugError(e.message || String(e)); }
   if(can('raseed_view')) try{
-    const {data, error} = await sb.rpc('get_receipts', {p_username:financeUser, p_password:financePass});
+    const {data, error} = await sb.rpc('get_receipts_v2', {p_username:financeUser, p_password:financePass});
     if(error) throw error;
     receipts = (data||[]).map(mapReceipt);
   }catch(e){ showDebugError(e.message || String(e)); }
@@ -389,10 +390,10 @@ async function loadFinanceData(){
     if(error) throw error;
     printCounts={}; (data||[]).forEach(x=>{ printCounts[x.r_id]=x.r_n; });
   }catch(e){ /* print counts are optional */ }
-  if(can('wasooli_view')||can('donors_manage')) try{
-    const {data, error} = await sb.rpc('list_donors', {p_username:financeUser, p_password:financePass});
+  if(can('wasooli_view')||can('donors_manage')||can('raseed_view')) try{
+    const {data, error} = await sb.rpc('list_donors_v2', {p_username:financeUser, p_password:financePass});
     if(error) throw error;
-    wDonors=(data||[]).map(r=>({id:r.donor_id,name:r.name,contact:r.contact||'',code:r.access_code,amount:Number(r.monthly_amount),active:r.active,start:r.start_month||''})); wDonorsLoaded=true;
+    setDonorRows(data); wDonorsLoaded=true;
   }catch(e){ /* donors list is optional here */ }
   if(can('wasooli_view')) try{
     const {data, error} = await sb.rpc('get_monthly_board', {p_username:financeUser, p_password:financePass, p_month:curMonthPK()});
@@ -619,8 +620,12 @@ function monthRange(first,last){
 }
 function waNumber(c){ let d=String(c||'').replace(/\D/g,''); if(d.length===11 && d[0]==='0') d='92'+d.slice(1); return d; }
 function checkLink(code){ return location.origin+'/#mycontrib-'+code; }
+function setDonorRows(data){
+  const rows=(data||[]).map(r=>({id:r.donor_id,name:r.name,nameUr:r.name_ur||'',contact:r.contact||'',code:r.access_code,amount:r.monthly_amount==null?0:Number(r.monthly_amount),monthly:r.monthly_amount!=null,active:r.active,start:r.start_month||''}));
+  allDonors=rows; wDonors=rows.filter(x=>x.monthly);
+}
 function mapReceipt(x){
-  return {id:x.finance_id, no:x.receipt_no, code:x.access_code||'', donorId:x.donor_id||null, name:x.donor_name||'',
+  return {id:x.finance_id, no:x.receipt_no, code:x.access_code||'', donorId:x.donor_id||null, name:x.donor_name||'', nameUr:x.donor_name_ur||'', counted:x.counted!==false,
     contact:x.donor_contact||'', category:x.category, amount:Number(x.amount), date:x.date, forMonth:x.for_month||'', note:x.note||'', cancelled:!!x.cancelled};
 }
 function rcErrMsg(e){
@@ -699,38 +704,45 @@ async function guardedPrint(ids){
 
 
 /* ===== auto defaults: amount + month come from the donor, no typing needed ===== */
+function slipFor(donorId,month){ return receipts.find(r=>r.donorId===donorId&&!r.cancelled&&r.category==='Monthly Chanda'&&r.forMonth===month)||null; }
 function donorDefaults(d){
-  const w=(wDonors||[]).find(x=>x.id===d.id);
-  let amount=w&&w.amount>0?w.amount:0;
+  const w=(allDonors||[]).find(x=>x.id===d.id);
+  let amount=w&&w.monthly&&w.amount>0?w.amount:0;
   if(!amount){ const last=receipts.filter(r=>r.donorId===d.id&&!r.cancelled).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]; if(last) amount=last.amount; }
   let m=todayPK().slice(0,7), y=Number(m.slice(0,4)), mo=Number(m.slice(5,7));
   for(let i=0;i<12 && d.months.has(y+'-'+String(mo).padStart(2,'0'));i++){ mo++; if(mo>12){ mo=1; y++; } }
   return {amount, month:y+'-'+String(mo).padStart(2,'0')};
 }
-async function quickRaseed(donorId){
+async function printDonor(donorId){
   const d=donorsSummary().find(x=>x.id===donorId); if(!d) return;
-  const df=donorDefaults(d); if(!(df.amount>0)){ toast('Set a monthly amount for this donor first.','err'); return; }
-  try{
-    const {data,error}=await sb.rpc('issue_receipt_v2',{p_username:financeUser,p_password:financePass,p_donor_id:d.id,p_name:d.name,p_contact:d.contact||'',
-      p_category:'Monthly Chanda',p_amount:df.amount,p_date:todayPK(),p_for_month:df.month,p_note:''});
-    if(error) throw error;
-    const row=Array.isArray(data)?data[0]:data;
-    await loadFinanceData();
-    receiptShown = receipts.find(r=>r.id===row.finance_id) || mapReceipt(row);
-    raseedView='list'; render();
-  }catch(ex){ const m=rcErrMsg(ex); if(m) toast(m,'err'); else toast('Could not issue the raseed.','err'); }
+  const df=donorDefaults(d); let r=slipFor(d.id,df.month);
+  if(!r){
+    if(!can('raseed_issue')){ toast('You are not allowed to issue a raseed.','err'); return; }
+    if(!(df.amount>0)){ toast('Set a monthly amount for this donor first, or use New Raseed.','err'); return; }
+    try{
+      const {data,error}=await sb.rpc('issue_receipt_v2',{p_username:financeUser,p_password:financePass,p_donor_id:d.id,p_name:d.name,p_contact:d.contact||'',
+        p_category:'Monthly Chanda',p_amount:df.amount,p_date:todayPK(),p_for_month:df.month,p_note:''});
+      if(error) throw error;
+      const row=Array.isArray(data)?data[0]:data;
+      await loadFinanceData();
+      r=receipts.find(x=>x.id===row.finance_id)||mapReceipt(row);
+    }catch(ex){ const m=rcErrMsg(ex); toast(m||'Could not prepare the raseed.','err'); return; }
+  }
+  receiptShown=r; raseedView='list'; render();
+  setTimeout(()=>guardedPrint([r.id]),450);
 }
-
+async function refreshShown(){ await loadFinanceData(); if(receiptShown) receiptShown=receipts.find(x=>x.id===receiptShown.id)||receiptShown; render(); }
 function donorsSummary(){
   const map=new Map();
+  const mk=(id,name,nameUr,contact,code)=>({id,name,nameUr:nameUr||'',contact:contact||'',code,total:0,count:0,months:new Set(),last:'',monthly:0});
+  (allDonors||[]).forEach(w=>{ const d=mk(w.id,w.name,w.nameUr,w.contact,w.code); d.monthly=w.monthly?w.amount:0; map.set(w.id,d); });
   receipts.forEach(r=>{
     if(!r.donorId||r.cancelled) return;
-    let d=map.get(r.donorId);
-    if(!d){ d={id:r.donorId,name:r.name,contact:r.contact,code:r.code,total:0,count:0,months:new Set(),last:''}; map.set(r.donorId,d); }
-    d.total+=r.amount; d.count++; if(r.forMonth) d.months.add(r.forMonth); if(r.date>d.last) d.last=r.date;
+    let d=map.get(r.donorId); if(!d){ d=mk(r.donorId,r.name,r.nameUr,r.contact,r.code); map.set(r.donorId,d); }
+    d.count++; if(r.date>d.last) d.last=r.date;
+    if(r.counted){ d.total+=r.amount; if(r.forMonth) d.months.add(r.forMonth); }
   });
-  (wDonors||[]).forEach(w=>{ if(!map.has(w.id)) map.set(w.id,{id:w.id,name:w.name,contact:w.contact,code:w.code,total:0,count:0,months:new Set(),last:''}); });
-  return [...map.values()].sort((a,b)=>(b.total-a.total)||String(a.name).localeCompare(String(b.name)));
+  return [...map.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));
 }
 function donorMonthStatus(d){
   const paid=[...d.months].sort();
@@ -751,12 +763,12 @@ function filteredReceipts(){
 function renderRaseed(){
   if(receiptSheet) return renderSheet();
   if(receiptShown) return renderReceiptPrint(receiptShown);
-  const live=receipts.filter(r=>!r.cancelled);
+  const live=receipts.filter(r=>!r.cancelled&&r.counted);
   const totalAll=live.reduce((s,r)=>s+r.amount,0);
   const thisMonth=todayPK().slice(0,7);
   const monthTotal=live.filter(r=>r.date.slice(0,7)===thisMonth).reduce((s,r)=>s+r.amount,0);
   if(raseedView==='issue' && !can('raseed_issue')) raseedView='list';
-  const tabs=[['list','Receipts'],...(can('raseed_issue')?[['issue','New Raseed']]:[]),['donors','Donors']];
+  const tabs=[['donors','Print Raseed'],['list','All Receipts'],...(can('raseed_issue')?[['issue','New Raseed']]:[])];
   let body='';
   if(raseedView==='issue') body=renderIssueForm();
   else if(raseedView==='donors') body=renderDonors();
@@ -765,7 +777,7 @@ function renderRaseed(){
   <h2 class="page-title">Raseed (Receipts)</h2>
   <p class="page-sub">Issue receipts, track every donor and share a private QR so donors can check their own giving.</p>
   <div class="stat-row">
-    <div class="stat"><div class="num">${live.length}</div><div class="lbl">Total Receipts</div></div>
+    <div class="stat"><div class="num">${live.length}</div><div class="lbl">Received</div></div>
     <div class="stat"><div class="num">Rs ${totalAll.toLocaleString()}</div><div class="lbl">Total Received</div></div>
     <div class="stat"><div class="num">Rs ${monthTotal.toLocaleString()}</div><div class="lbl">This Month (${esc(fmtMonth(thisMonth))})</div></div>
   </div>
@@ -797,18 +809,34 @@ function renderIssueForm(){
   </form></div>`;
 }
 
+
+/* ===== Roman -> Urdu name fallback (saved Urdu names always win; edit with the pen button) ===== */
+const R2U_W={muhammad:'محمد',mohammad:'محمد',muhammed:'محمد',mohd:'محمد',md:'محمد',ali:'علی',ahmad:'احمد',ahmed:'احمد',hussain:'حسین',hussnain:'حسنین',hasan:'حسن',hassan:'حسن',hafiz:'حافظ',haji:'حاجی',qari:'قاری',saab:'صاحب',saheb:'صاحب',sahab:'صاحب',sahib:'صاحب',sahiba:'صاحبہ',marhoom:'مرحوم',marhom:'مرحوم',master:'ماسٹر',dr:'ڈاکٹر',doctor:'ڈاکٹر',ch:'چوہدری',chaudhry:'چوہدری',chaudhary:'چوہدری',rana:'رانا',malik:'ملک',khan:'خان',mughal:'مغل',bhatti:'بھٹی',janjua:'جنجوعہ',mehar:'مہر',walida:'والدہ',and:'اور',school:'اسکول',foundry:'فاؤنڈری',pump:'پمپ',motor:'موٹر',munshi:'منشی',abdul:'عبد',abdullah:'عبداللہ',allah:'اللہ',ullah:'اللہ',rehman:'رحمٰن',rahman:'رحمٰن',iqbal:'اقبال',imran:'عمران',usman:'عثمان',umar:'عمر',bilal:'بلال',zahid:'زاہد',shahid:'شاہد',tariq:'طارق',saeed:'سعید',nadeem:'ندیم',naveed:'نوید',farooq:'فاروق',yousaf:'یوسف',yusuf:'یوسف',ibrahim:'ابراہیم',ismail:'اسماعیل',ishaq:'اسحاق',akram:'اکرم',asif:'آصف',amir:'عامر',aamir:'عامر',tahir:'طاہر',nasir:'ناصر',naseer:'نصیر',shahzad:'شہزاد',jawed:'جاوید',javed:'جاوید',danish:'دانش',faisal:'فیصل',fareed:'فرید',jameel:'جمیل',nouman:'نعمان',noman:'نعمان',ramzan:'رمضان',waseem:'وسیم',mazhar:'مظہر',maqsood:'مقصود',mahmood:'محمود',tufail:'طفیل',asghar:'اصغر',ansar:'انصر',khuram:'خرم',imtiaz:'امتیاز',nawaz:'نواز',nawab:'نواب',zamaan:'زمان',tasaduk:'تصدق',shop:'شاپ',store:'اسٹور',traders:'ٹریڈرز',foundation:'فاؤنڈیشن'};
+const R2U_L={a:'ا',b:'ب',c:'ک',d:'د',e:'ے',f:'ف',g:'گ',h:'ہ',i:'ی',j:'ج',k:'ک',l:'ل',m:'م',n:'ن',o:'و',p:'پ',q:'ق',r:'ر',s:'س',t:'ت',u:'و',v:'و',w:'و',x:'کس',y:'ی',z:'ز'};
+const R2U_D={sh:'ش',kh:'خ',gh:'غ',ch:'چ',th:'تھ',zh:'ژ',ph:'پھ',bh:'بھ',dh:'دھ',aa:'ا',ee:'ی',oo:'و',ai:'ے',ou:'و'};
+function r2uWord(w){
+  const k=w.toLowerCase().replace(/[^a-z]/g,''); if(!k) return w;
+  if(R2U_W[k]) return R2U_W[k];
+  let o='',i=0; while(i<k.length){ const d=k.slice(i,i+2); if(R2U_D[d]){ o+=R2U_D[d]; i+=2; continue; } const c=k[i]; if(i>0&&'aeiouy'.includes(c)&&c!=='o'&&c!=='u'&&c!=='i'&&c!=='y'){ i++; continue; } o+=R2U_L[c]||''; i++; }
+  return o;
+}
+function romanToUrdu(n){ return String(n||'').replace(/[A-Za-z][A-Za-z.\-']*/g,w=>r2uWord(w)).replace(/&/g,'اور').replace(/\s+/g,' ').replace(/\.\s*/g,' ').trim(); }
+function nameForSlip(r){ return slipLang==='en' ? (r.name||'') : (r.nameUr||romanToUrdu(r.name)); }
+/* ===== end roman->urdu ===== */
+
 function slipHTML(r,single){
   const d=String(r.date||'').split('-'), dt=d.length===3?d[2]+'-'+d[1]+'-'+d[0]:r.date;
-  const desc=catUr(r.category)+(r.forMonth?' — '+fmtMonth(r.forMonth,true):'')+(r.note?' — '+r.note:'');
+  const en=slipLang==='en';
+  const desc=(en?r.category:catUr(r.category))+(r.forMonth?' — '+fmtMonth(r.forMonth,!en):'')+(r.note?' — '+r.note:'');
   const q=r.code?`<div class="slipqr" ${single?'id="rcQr"':'data-code="'+esc(r.code)+'"'} style="left:9.41%;top:70.5%;width:9.10%"></div><div class="qrt" style="left:20.03%;top:72%;width:14.16%;font-size:1.9cqw">کوڈ: <b style="font-family:'Work Sans',sans-serif">${esc(r.code)}</b><br>اسکین کریں</div>`:'';
-  return `<div class="slip"><div class="f num ser" style="left:64.832%;top:40.665%;width:15.091%;height:7.856%">${esc(r.no)}</div><div class="f num" style="left:8.484%;top:40.665%;width:28.951%;height:7.856%">${esc(dt)}</div><div class="f nm" style="left:8.808%;top:51.294%;width:67.487%;height:7.856%">${esc(r.name||'')}</div><div class="f num" style="left:8.808%;top:61.922%;width:74.870%;height:7.579%">${Number(r.amount).toLocaleString('en-US')}/-</div><div class="f ds" style="left:8.808%;top:63.771%;width:40.155%;height:5.730%">${esc(desc)}</div>${q}</div>`;
+  return `<div class="slip ${en?'sl-en':''}"><div class="f num ser" style="left:64.832%;top:40.665%;width:15.091%;height:7.856%">${esc(r.no)}</div><div class="f num" style="left:8.484%;top:40.665%;width:28.951%;height:7.856%">${esc(dt)}</div><div class="f nm" style="left:8.808%;top:51.294%;width:67.487%;height:7.856%">${esc(nameForSlip(r))}</div><div class="f num" style="left:8.808%;top:61.922%;width:74.870%;height:7.579%">${Number(r.amount).toLocaleString('en-US')}/-</div><div class="f ds" style="left:8.808%;top:63.771%;width:40.155%;height:5.730%">${esc(desc)}</div>${q}</div>`;
 }
 function miniRaseed(r){ return `<div class="slipcell">${slipHTML(r,false)}</div>`; }
 function renderSheet(){
   const list=receiptSheet||[]; let pages='';
   for(let i=0;i<list.length;i+=4) pages+=`<div class="mini-sheet">${list.slice(i,i+4).map(miniRaseed).join('')}</div>`;
   return `<h2 class="page-title noprint">Print 4 per page</h2>
-  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn small" id="shPrint">Print</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div><div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>${pages}`;
+  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn secondary small" id="shLang">${slipLang==='ur'?'Print in English':'اردو میں پرنٹ'}</button><button class="btn small" id="shPrint">Print</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div><div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>${pages}`;
 }
 function drawSheetQR(){
   if(!receiptSheet||!window.QRCode) return;
@@ -816,7 +844,7 @@ function drawSheetQR(){
 }
 function renderListInner(){
   const list=filteredReceipts();
-  const liveList=list.filter(r=>!r.cancelled), total=liveList.reduce((s,r)=>s+r.amount,0);
+  const liveList=list.filter(r=>!r.cancelled&&r.counted), total=liveList.reduce((s,r)=>s+r.amount,0);
   const months=[...new Set(receipts.map(r=>r.forMonth||r.date.slice(0,7)))].sort().reverse();
   return `<div class="card">
     <h3>All Receipts <button class="btn secondary small" id="rcCsv">Download Word</button> <button class="btn small" id="rcSheetBtn">Print 4 per page</button></h3>
@@ -828,11 +856,11 @@ function renderListInner(){
       ${list.map(r=>`<tr class="${r.cancelled?'wcancel':''}">
         <td>${r.cancelled?'':`<input type="checkbox" class="rcSelBox" data-id="${esc(r.id)}" style="width:auto;margin:0" ${rcSel.has(r.id)?'checked':''}>`}</td><td class="roll">#${esc(r.no)}</td><td>${esc(r.date)}</td>
         <td>${r.name?esc(r.name):'<span style="color:var(--muted);">—</span>'}</td>
-        <td>${esc(r.category)}${r.forMonth?` <span class="chip ok">${esc(fmtMonth(r.forMonth))}</span>`:''}${r.cancelled?' <span class="chip bad">Cancelled</span>':''}</td>
+        <td>${esc(r.category)}${r.forMonth?` <span class="chip ok">${esc(fmtMonth(r.forMonth))}</span>`:''}${r.cancelled?' <span class="chip bad">Cancelled</span>':(r.counted?'':' <span class="chip bad">Not received</span>')}</td>
         <td>Rs ${r.amount.toLocaleString()}</td>
-        <td class="row-actions">${(!r.cancelled&&(printCounts[r.id]||0)>0)?`<span class="chip" title="Printed">🖨 ×${printCounts[r.id]}</span>`:''}${r.cancelled?'':`<button class="rcView" data-id="${esc(r.id)}">View</button>${can('raseed_edit')?`<button class="rcEdit" data-id="${esc(r.id)}">Edit</button>`:''}`}${can('delete_entry')?`<button class="rcDel" data-id="${esc(r.id)}">Delete</button>`:''}</td>
+        <td class="row-actions">${(!r.cancelled&&!r.counted&&(can('wasooli_mark')||can('add_entry')))?`<button class="rcCnt" data-id="${esc(r.id)}">Mark received</button>`:''}${(!r.cancelled&&(printCounts[r.id]||0)>0)?`<span class="chip" title="Printed">🖨 ×${printCounts[r.id]}</span>`:''}${r.cancelled?'':`<button class="rcView" data-id="${esc(r.id)}">View</button>${can('raseed_edit')?`<button class="rcEdit" data-id="${esc(r.id)}">Edit</button>`:''}`}${can('delete_entry')?`<button class="rcDel" data-id="${esc(r.id)}">Delete</button>`:''}</td>
       </tr>`).join('')}</table></div>
-      <div style="text-align:right;margin-top:10px;font-weight:700;color:var(--teal-900);">${liveList.length} receipt(s) · Rs ${total.toLocaleString()}</div>`
+      <div style="text-align:right;margin-top:10px;font-weight:700;color:var(--teal-900);">${liveList.length} received · Rs ${total.toLocaleString()}</div>`
       : `<div class="empty">${receipts.length?'No receipt matches your search.':'No receipts yet. Use “New Raseed” to issue the first one.'}</div>`}
   </div>`;
 }
@@ -876,16 +904,20 @@ function renderDonors(){
         : '<div class="empty">No monthly chanda receipts for this donor yet.</div>'}
     </div>`;
   }
+  const tgt=d=>donorDefaults(d);
   return `${detail}<div class="card"><h3>Donors <button class="btn small" id="dnRemind">WhatsApp reminders</button></h3>
-    ${donors.length?`<div class="tablewrap"><table><tr><th>Donor</th><th>Receipts</th><th>Total</th><th>Months paid / due</th><th>Last</th><th></th></tr>
-      ${donors.map(d=>{ const st=donorMonthStatus(d); const link=checkLink(d.code);
+    <p class="hint">Press <b>Print</b> to print this month's parchi. Printing does <b>not</b> count it as received. Mark received from Wasooli (or “Mark as received” on the receipt).</p>
+    <input id="donorQ" placeholder="Search donor…" value="${esc(donorQ)}" style="margin-bottom:8px;">
+    ${donors.length?`<div class="tablewrap"><table><tr><th>Donor</th><th>Amount</th><th>This month</th><th></th></tr>
+      ${donors.map(d=>{ const st=donorMonthStatus(d); const link=checkLink(d.code); const df=tgt(d); const sl=slipFor(d.id,df.month); const pc=sl?(printCounts[sl.id]||0):0;
         const msg='Assalam o Alaikum '+d.name+'. Jamia Masjid Hudabia: apni chanda ki receipts yahan dekhein (private link): '+link;
         const wa=waNumber(d.contact);
-        return `<tr>
-        <td>${esc(d.name)}<div class="hint">${esc(d.contact||'')}</div></td><td>${d.count}</td><td>Rs ${d.total.toLocaleString()}</td>
-        <td>${st.paid.length?`<span class="chip ok">${st.paid.length} paid</span> <span class="chip ${st.due.length?'bad':'ok'}">${st.due.length} due</span>`:'—'}</td>
-        <td>${esc(d.last)}</td>
-        <td class="row-actions">${(can('raseed_issue')&&donorDefaults(d).amount>0)?`<button class="dnQuick" data-id="${esc(d.id)}" title="Issue this month's raseed in one tap">⚡ Raseed Rs ${donorDefaults(d).amount.toLocaleString()}</button>`:''}<button class="dnView" data-id="${esc(d.id)}">View</button><button class="dnCopy" data-link="${esc(link)}">Copy link</button>${wa?`<a class="walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}${(wa&&d.months.size&&!d.months.has(todayPK().slice(0,7)))?`<a class="walink" target="_blank" rel="noopener" href="${remindLink(d)}">Remind</a>`:''}</td></tr>`; }).join('')}
+        const q=String((d.name||'')+' '+(d.nameUr||'')+' '+(d.contact||'')).toLowerCase();
+        return `<tr data-dq="${esc(q)}" ${donorQ.trim()&&!q.includes(donorQ.trim().toLowerCase())?'style="display:none"':''}>
+        <td>${esc(d.name)}<div class="hint">${esc(d.nameUr||romanToUrdu(d.name))}${d.contact?' · '+esc(d.contact):''}</div></td>
+        <td>${df.amount>0?'Rs '+df.amount.toLocaleString():'—'}</td>
+        <td><div class="hint">${esc(fmtMonth(df.month))}</div>${sl?`<span class="chip ${sl.counted?'ok':'bad'}">${sl.counted?'Received':'Not received'}</span>${pc?` <span class="chip">🖨 ×${pc}</span>`:''}`:'<span class="chip">Not printed</span>'}</td>
+        <td class="row-actions">${(can('raseed_issue')&&(df.amount>0||sl))?`<button class="dnPrint" data-id="${esc(d.id)}">🖨 Print</button>`:''}<button class="dnView" data-id="${esc(d.id)}">View</button><button class="dnCopy" data-link="${esc(link)}">Copy link</button>${wa?`<a class="walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}${(wa&&d.months.size&&!d.months.has(todayPK().slice(0,7)))?`<a class="walink" target="_blank" rel="noopener" href="${remindLink(d)}">Remind</a>`:''}</td></tr>`; }).join('')}
     </table></div>` : '<div class="empty">No donors yet. Donors added in Wasooli also appear here.</div>'}
   </div>`;
 }
@@ -899,6 +931,10 @@ function renderReceiptPrint(r){
   <h2 class="page-title noprint">Raseed #${esc(r.no)}</h2>
   <div class="card noprint" style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <button class="btn secondary small" id="rcBack">← Back</button>
+    <button class="btn secondary small" id="slLang">${slipLang==='ur'?'Print in English':'اردو میں پرنٹ'}</button>
+    ${r.donorId&&can('raseed_issue')?`<button class="btn secondary small" id="rcNameUr" title="Edit Urdu name">✎ ${esc(r.nameUr||romanToUrdu(r.name))}</button>`:''}
+    ${(!r.counted&&!r.cancelled&&(can('wasooli_mark')||can('add_entry')))?`<button class="btn secondary small" id="rcCount">Mark as received</button>`:''}
+    ${r.counted?'<span class="chip ok">Received</span>':'<span class="chip bad">Not received yet</span>'}
     <button class="btn small" id="rcPrint">${(printCounts[r.id]||0)>0?'Print again 🔒':'Print'}</button>${(printCounts[r.id]||0)>0?`<span class="chip">Printed ×${printCounts[r.id]}</span>`:''}
     ${has?`<button class="btn secondary small" id="rcCopy" data-link="${esc(checkLink(r.code))}">Copy donor link</button>`:''}
     ${has&&wa?`<a class="btn secondary small walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}
@@ -1020,7 +1056,6 @@ function bindRaseedEvents(){
   }
 
   // donors
-  document.querySelectorAll('.dnQuick').forEach(b=> b.onclick=()=>{ b.disabled=true; quickRaseed(b.dataset.id); });
   document.querySelectorAll('.dnView').forEach(b=> b.onclick=()=>{ donorDetailId=b.dataset.id; render(); });
   const dnClose=el('dnClose'); if(dnClose) dnClose.onclick=()=>{ donorDetailId=null; render(); };
   document.querySelectorAll('.dnCopy').forEach(b=> b.onclick=()=> copyText(b.dataset.link));
@@ -1031,6 +1066,14 @@ function bindRaseedEvents(){
   const shB=el('shBack'); if(shB) shB.onclick=()=>{ receiptSheet=null; render(); };
   const shP=el('shPrint'); if(shP) shP.onclick=()=>{ guardedPrint((receiptSheet||[]).map(x=>x.id)); };
   const rcPrint=el('rcPrint'); if(rcPrint) rcPrint.onclick=()=>{ if(receiptShown) guardedPrint([receiptShown.id]); };
+  const toggleLang=()=>{ slipLang=slipLang==='ur'?'en':'ur'; try{ localStorage.setItem('slipLang',slipLang); }catch(e){} render(); };
+  const slL=el('slLang'); if(slL) slL.onclick=toggleLang; const shL=el('shLang'); if(shL) shL.onclick=toggleLang;
+  const rcN=el('rcNameUr'); if(rcN) rcN.onclick=async()=>{ const cur=receiptShown.nameUr||romanToUrdu(receiptShown.name); const v=prompt('Urdu name (اردو نام):',cur); if(v===null) return;
+    try{ const {error}=await sb.rpc('fin_set_donor_name_ur',{p_username:financeUser,p_password:financePass,p_donor:receiptShown.donorId,p_name_ur:v}); if(error) throw error; await refreshShown(); }catch(e){ toast('Could not save the Urdu name.','err'); } };
+  const rcC=el('rcCount'); if(rcC) rcC.onclick=async()=>{ rcC.disabled=true; try{ const {error}=await sb.rpc('fin_set_counted',{p_username:financeUser,p_password:financePass,p_id:receiptShown.id,p_counted:true}); if(error) throw error; toast('Marked as received.','ok'); await refreshShown(); }catch(e){ toast(String(e&&e.message).includes('already_received')?'This month is already received for this donor.':'Could not mark as received.','err'); rcC.disabled=false; } };
+  document.querySelectorAll('.rcCnt').forEach(b=> b.onclick=async()=>{ b.disabled=true; try{ const {error}=await sb.rpc('fin_set_counted',{p_username:financeUser,p_password:financePass,p_id:b.dataset.id,p_counted:true}); if(error) throw error; toast('Marked as received.','ok'); await loadFinanceData(); render(); }catch(e){ toast(String(e&&e.message).includes('already_received')?'This month is already received for this donor.':'Could not mark as received.','err'); b.disabled=false; } });
+  document.querySelectorAll('.dnPrint').forEach(b=> b.onclick=()=>{ b.disabled=true; printDonor(b.dataset.id); });
+  const dq=el('donorQ'); if(dq) dq.oninput=()=>{ donorQ=dq.value; const q=donorQ.trim().toLowerCase(); document.querySelectorAll('tr[data-dq]').forEach(tr=>{ tr.style.display=(!q||tr.dataset.dq.includes(q))?'':'none'; }); };
   const rcCopy=el('rcCopy'); if(rcCopy) rcCopy.onclick=()=> copyText(rcCopy.dataset.link);
 }
 // ===================== /RASEED =====================
@@ -1224,8 +1267,8 @@ async function loadBoard(){
 async function loadDonors(){
   wLoading=true; wDonorsLoaded=true;
   try{
-    const {data,error}=await sb.rpc('list_donors',{p_username:financeUser,p_password:financePass}); if(error) throw error;
-    wDonors=(data||[]).map(r=>({id:r.donor_id,name:r.name,contact:r.contact||'',code:r.access_code,amount:Number(r.monthly_amount),active:r.active,start:r.start_month||''}));
+    const {data,error}=await sb.rpc('list_donors_v2',{p_username:financeUser,p_password:financePass}); if(error) throw error;
+    setDonorRows(data);
   }catch(e){ showDebugError(e.message||String(e)); }
   wLoading=false; if(financeView==='wasooli') render();
 }
