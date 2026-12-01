@@ -110,6 +110,7 @@
   @page slips{size:A4 portrait;margin:8mm}
   @media print{ .mini-sheet{zoom:1;height:275mm;margin:0;break-after:page;page-break-after:always} .mini-sheet:last-of-type{break-after:auto;page-break-after:auto} .slipsingle{max-width:none;width:190mm;box-shadow:none} }
   @media print{ .noprint,.topnav,#debugBanner{display:none !important;} body{background:#fff;} main{padding:0;} .raseed-paper{border-color:#999;} }
+  .npmsg{display:none;} @media print{ body:not(.printok) #printArea, body:not(.printok) .mini-sheet{display:none !important;} body:not(.printok) .npmsg{display:block !important;font:700 18px sans-serif;padding:30px;color:#a00;} }
 
 .langtog{display:inline-flex;border:1px solid rgba(255,255,255,.25);border-radius:999px;overflow:hidden;margin:0 6px;flex:none}
 .langtog button{background:transparent;border:0;color:inherit;padding:5px 11px;font-size:13px;cursor:pointer;font-family:inherit}
@@ -347,7 +348,7 @@ let wInit=false, wMonth='', wView='board', wBoard=[], wBoardKey=null, wLoading=f
 let finance=[];
 let roznamchaType='income', roznamchaPrintMode=false, roznamchaEditRows=null, roznamchaPrintLang='en';
 let bq={loaded:false,amt:0,n:0};
-let rcSel=new Set(), receiptSheet=null;
+let rcSel=new Set(), receiptSheet=null, printCounts={};
 let receipts=[], raseedView='list', receiptShown=null, receiptEditId=null, raseedSearch='', raseedMonth='', donorDetailId=null;
 
 const el = id => document.getElementById(id);
@@ -383,6 +384,16 @@ async function loadFinanceData(){
     if(error) throw error;
     receipts = (data||[]).map(mapReceipt);
   }catch(e){ showDebugError(e.message || String(e)); }
+  if(can('raseed_view')) try{
+    const {data, error} = await sb.rpc('fin_receipt_prints', {p_username:financeUser, p_password:financePass});
+    if(error) throw error;
+    printCounts={}; (data||[]).forEach(x=>{ printCounts[x.r_id]=x.r_n; });
+  }catch(e){ /* print counts are optional */ }
+  if(can('wasooli_view')||can('donors_manage')) try{
+    const {data, error} = await sb.rpc('list_donors', {p_username:financeUser, p_password:financePass});
+    if(error) throw error;
+    wDonors=(data||[]).map(r=>({id:r.donor_id,name:r.name,contact:r.contact||'',code:r.access_code,amount:Number(r.monthly_amount),active:r.active,start:r.start_month||''})); wDonorsLoaded=true;
+  }catch(e){ /* donors list is optional here */ }
   if(can('wasooli_view')) try{
     const {data, error} = await sb.rpc('get_monthly_board', {p_username:financeUser, p_password:financePass, p_month:curMonthPK()});
     if(error) throw error;
@@ -653,6 +664,39 @@ function openReminders(){
 }
 function remindLink(d){ return 'https://wa.me/'+waNumber(d.contact)+'?text='+encodeURIComponent('Assalam o Alaikum '+d.name+'. Apki raseed ni ai abhi tk, kheriyat hai? - Jamia Masjid Hudabia'); }
 
+
+/* ===== print-once guard: first print is free, a re-print needs the password again (checked on the server) ===== */
+function askReprintPw(n){
+  return new Promise(resolve=>{
+    const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:14px';
+    d.innerHTML='<div class="card" style="max-width:380px;width:100%;margin:0;"><h3 style="margin-top:0;">Print again?</h3><p style="font-size:13px;color:var(--muted);">'+(n>1?n+' of these receipts were':'This receipt was')+' already printed. Enter your password to print again. This will be recorded.</p><form novalidate autocomplete="off"><input type="password" name="pw" autocomplete="current-password" placeholder="Your password"><div class="rpErr" style="color:var(--bad);font-size:13px;min-height:18px;margin-top:6px;"></div><div style="display:flex;gap:8px;margin-top:8px;"><button class="btn" style="margin:0;">Print</button><button type="button" class="btn secondary rpX" style="margin:0;">Cancel</button></div></form></div>';
+    document.body.appendChild(d); const inp=d.querySelector('input'); inp.focus();
+    d.querySelector('.rpX').onclick=()=>{ d.remove(); resolve(null); };
+    d.querySelector('form').onsubmit=e=>{ e.preventDefault(); const v=inp.value; if(!v){ d.querySelector('.rpErr').textContent='Password required.'; return; } d.remove(); resolve(v); };
+  });
+}
+async function guardedPrint(ids){
+  ids=[...new Set((ids||[]).filter(Boolean))]; if(!ids.length) return;
+  const again=ids.filter(id=>(printCounts[id]||0)>0).length; let pw='';
+  for(let attempt=0; attempt<3; attempt++){
+    if(again){ pw=await askReprintPw(again); if(pw===null) return; }
+    try{
+      const {data,error}=await sb.rpc('fin_receipt_print',{p_username:financeUser,p_password:financePass,p_ids:ids,p_reauth:pw}); if(error) throw error;
+      (data||[]).forEach(x=>{ printCounts[x.r_id]=x.r_n; });
+      const b=el('rcPrint'); if(b) b.textContent='Print again 🔒';
+      document.body.classList.add('printok');
+      const done=()=>{ document.body.classList.remove('printok'); window.removeEventListener('afterprint',done); };
+      window.addEventListener('afterprint',done); setTimeout(done,45000);
+      window.print(); return;
+    }catch(e){
+      const m=String((e&&e.message)||e);
+      if(m.includes('reauth_failed')){ toast('Wrong password.','err'); if(attempt<2) continue; return; }
+      toast('Could not print. Please try again.','err'); return;
+    }
+  }
+}
+/* ===== end print-once guard ===== */
+
 function donorsSummary(){
   const map=new Map();
   receipts.forEach(r=>{
@@ -661,7 +705,8 @@ function donorsSummary(){
     if(!d){ d={id:r.donorId,name:r.name,contact:r.contact,code:r.code,total:0,count:0,months:new Set(),last:''}; map.set(r.donorId,d); }
     d.total+=r.amount; d.count++; if(r.forMonth) d.months.add(r.forMonth); if(r.date>d.last) d.last=r.date;
   });
-  return [...map.values()].sort((a,b)=>b.total-a.total);
+  (wDonors||[]).forEach(w=>{ if(!map.has(w.id)) map.set(w.id,{id:w.id,name:w.name,contact:w.contact,code:w.code,total:0,count:0,months:new Set(),last:''}); });
+  return [...map.values()].sort((a,b)=>(b.total-a.total)||String(a.name).localeCompare(String(b.name)));
 }
 function donorMonthStatus(d){
   const paid=[...d.months].sort();
@@ -739,7 +784,7 @@ function renderSheet(){
   const list=receiptSheet||[]; let pages='';
   for(let i=0;i<list.length;i+=4) pages+=`<div class="mini-sheet">${list.slice(i,i+4).map(miniRaseed).join('')}</div>`;
   return `<h2 class="page-title noprint">Print 4 per page</h2>
-  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn small" id="shPrint">Print</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div>${pages}`;
+  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn small" id="shPrint">Print</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div><div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>${pages}`;
 }
 function drawSheetQR(){
   if(!receiptSheet||!window.QRCode) return;
@@ -761,7 +806,7 @@ function renderListInner(){
         <td>${r.name?esc(r.name):'<span style="color:var(--muted);">—</span>'}</td>
         <td>${esc(r.category)}${r.forMonth?` <span class="chip ok">${esc(fmtMonth(r.forMonth))}</span>`:''}${r.cancelled?' <span class="chip bad">Cancelled</span>':''}</td>
         <td>Rs ${r.amount.toLocaleString()}</td>
-        <td class="row-actions">${r.cancelled?'':`<button class="rcView" data-id="${esc(r.id)}">View</button>${can('raseed_edit')?`<button class="rcEdit" data-id="${esc(r.id)}">Edit</button>`:''}`}${can('delete_entry')?`<button class="rcDel" data-id="${esc(r.id)}">Delete</button>`:''}</td>
+        <td class="row-actions">${(!r.cancelled&&(printCounts[r.id]||0)>0)?`<span class="chip" title="Printed">🖨 ×${printCounts[r.id]}</span>`:''}${r.cancelled?'':`<button class="rcView" data-id="${esc(r.id)}">View</button>${can('raseed_edit')?`<button class="rcEdit" data-id="${esc(r.id)}">Edit</button>`:''}`}${can('delete_entry')?`<button class="rcDel" data-id="${esc(r.id)}">Delete</button>`:''}</td>
       </tr>`).join('')}</table></div>
       <div style="text-align:right;margin-top:10px;font-weight:700;color:var(--teal-900);">${liveList.length} receipt(s) · Rs ${total.toLocaleString()}</div>`
       : `<div class="empty">${receipts.length?'No receipt matches your search.':'No receipts yet. Use “New Raseed” to issue the first one.'}</div>`}
@@ -817,7 +862,7 @@ function renderDonors(){
         <td>${st.paid.length?`<span class="chip ok">${st.paid.length} paid</span> <span class="chip ${st.due.length?'bad':'ok'}">${st.due.length} due</span>`:'—'}</td>
         <td>${esc(d.last)}</td>
         <td class="row-actions"><button class="dnView" data-id="${esc(d.id)}">View</button><button class="dnCopy" data-link="${esc(link)}">Copy link</button>${wa?`<a class="walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}${(wa&&d.months.size&&!d.months.has(todayPK().slice(0,7)))?`<a class="walink" target="_blank" rel="noopener" href="${remindLink(d)}">Remind</a>`:''}</td></tr>`; }).join('')}
-    </table></div>` : '<div class="empty">Donors appear here after the first raseed is issued.</div>'}
+    </table></div>` : '<div class="empty">No donors yet. Donors added in Wasooli also appear here.</div>'}
   </div>`;
 }
 
@@ -830,10 +875,11 @@ function renderReceiptPrint(r){
   <h2 class="page-title noprint">Raseed #${esc(r.no)}</h2>
   <div class="card noprint" style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <button class="btn secondary small" id="rcBack">← Back</button>
-    <button class="btn small" id="rcPrint">Print</button>
+    <button class="btn small" id="rcPrint">${(printCounts[r.id]||0)>0?'Print again 🔒':'Print'}</button>${(printCounts[r.id]||0)>0?`<span class="chip">Printed ×${printCounts[r.id]}</span>`:''}
     ${has?`<button class="btn secondary small" id="rcCopy" data-link="${esc(checkLink(r.code))}">Copy donor link</button>`:''}
     ${has&&wa?`<a class="btn secondary small walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}
   </div>
+  <div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>
   <div id="printArea" class="slipsingle">${slipHTML(r,true)}  </div>`;
 }
 
@@ -955,8 +1001,8 @@ function bindRaseedEvents(){
   // receipt page
   const rcBack=el('rcBack'); if(rcBack) rcBack.onclick=()=>{ receiptShown=null; render(); };
   const shB=el('shBack'); if(shB) shB.onclick=()=>{ receiptSheet=null; render(); };
-  const shP=el('shPrint'); if(shP) shP.onclick=()=>{ window.print(); };
-  const rcPrint=el('rcPrint'); if(rcPrint) rcPrint.onclick=()=>{ window.print(); };
+  const shP=el('shPrint'); if(shP) shP.onclick=()=>{ guardedPrint((receiptSheet||[]).map(x=>x.id)); };
+  const rcPrint=el('rcPrint'); if(rcPrint) rcPrint.onclick=()=>{ if(receiptShown) guardedPrint([receiptShown.id]); };
   const rcCopy=el('rcCopy'); if(rcCopy) rcCopy.onclick=()=> copyText(rcCopy.dataset.link);
 }
 // ===================== /RASEED =====================
