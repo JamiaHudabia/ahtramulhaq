@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hudabia Finance</title>
 <meta name="description" content="Hudabia Finance: donations (wasooli), receipts (raseed), roznamcha and totals for Jamia Masjid Hudabia. Authorised users only.">
-<meta name="robots" content="noindex"><link rel="icon" href="icon-192.png"><meta name="format-detection" content="telephone=yes">
+<meta name="robots" content="noindex"><link rel="icon" href="icon-192.png?v=2"><meta name="format-detection" content="telephone=yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Work+Sans:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" rel="stylesheet">
 <script src="vendor-supabase.js"></script>
@@ -211,7 +211,7 @@ html[data-theme=classic] .bg,html[data-theme=classic] .cg,html[data-theme=classi
 @media print{.tabbar,.bg,.cg,.thwrap{display:none !important}}
 </style>
 <script>(function(){var t='midnight';try{t=localStorage.getItem('hud_theme')||'midnight'}catch(e){}if(['midnight','emerald','light','classic'].indexOf(t)<0)t='midnight';document.documentElement.setAttribute('data-theme',t);var s=document.getElementById('glass-css');if(s)s.media=t==='classic'?'not all':'all'})();</script>
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0E332C"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0E332C"><link rel="apple-touch-icon" href="icon-192.png?v=2"><meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 <div class="topnav">
@@ -343,13 +343,13 @@ async function mfaInject(host,getU,getP,after){
 
 let financeOK=false, financeUser=null, financePass=null;
 let finSetupNeeded=false;
-let finRole='finance', fperms={}, colList=null, colLoading=false, colOpen=null;
+let finRole='finance', finSuper=false, colCreds=null, fperms={}, colList=null, colLoading=false, colOpen=null;
 function can(k){ return finRole==='finance' || !!fperms[k]; }
-const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance'};
-function allowedViews(){ return ['dashboard','wasooli','raseed','roznamcha','totals'].filter(v=>can(VIEW_PERM[v])); }
+const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance',activity:'activity_view'};
+function allowedViews(){ return ['dashboard','wasooli','raseed','roznamcha','totals','activity'].filter(v=>can(VIEW_PERM[v])); }
 const PERMS=[['view_finance','See Dashboard, Roz Namcha and Totals','ڈیش بورڈ، روزنامچہ اور کل حساب دیکھنا'],['add_entry','Add income / expense entries','آمدنی / خرچ کا اندراج کرنا'],['delete_entry','Delete entries and receipts','اندراج اور رسیدیں حذف کرنا'],
  ['wasooli_view','See Wasooli board and donors','وصولی بورڈ اور ڈونرز دیکھنا'],['wasooli_mark','Mark Received / Not received','وصول / وصول نہیں کرنا'],['donors_manage','Add and edit donors','ڈونرز شامل اور ترمیم کرنا'],
- ['raseed_view','See Raseed list','رسیدوں کی فہرست دیکھنا'],['raseed_issue','Issue new Raseed','نئی رسید جاری کرنا'],['raseed_edit','Edit Raseed','رسید میں ترمیم کرنا'],['settings','Change Settings (receipt number, messages)','سیٹنگز بدلنا (رسید نمبر، پیغام)']];
+ ['raseed_view','See Raseed list','رسیدوں کی فہرست دیکھنا'],['raseed_issue','Issue new Raseed','نئی رسید جاری کرنا'],['raseed_edit','Edit Raseed','رسید میں ترمیم کرنا'],['settings','Change Settings (receipt number, messages)','سیٹنگز بدلنا (رسید نمبر، پیغام)'],['activity_view','See Activity (who collected what, logins)','سرگرمی دیکھنا (کس نے کیا وصول کیا، لاگ ان)'],['notify','Get notifications when collectors collect money','کلیکٹر کے رقم وصول کرنے پر نوٹیفکیشن ملیں']];
 const PERM_DEFAULT={wasooli_view:true,wasooli_mark:true,raseed_view:true,raseed_issue:true};
 let financeView='dashboard';
 let lang=(function(){try{return localStorage.getItem('hud_lang')==='ur'?'ur':'en'}catch(e){return 'en'}})();
@@ -389,7 +389,7 @@ async function loadFinanceData(){
     finance = (data||[]).map(f=>({id:f.id, type:f.type, category:f.category, amount:f.amount, date:f.date, note:f.note, receiptNo:f.receipt_no}));
   }catch(e){ showDebugError(e.message || String(e)); }
   if(can('raseed_view')) try{
-    const {data, error} = await sb.rpc('get_receipts_v2', {p_username:financeUser, p_password:financePass});
+    const {data, error} = await sb.rpc('get_receipts_v3', {p_username:financeUser, p_password:financePass});
     if(error) throw error;
     receipts = (data||[]).map(mapReceipt);
   }catch(e){ showDebugError(e.message || String(e)); }
@@ -407,7 +407,7 @@ async function loadFinanceData(){
     const {data, error} = await sb.rpc('get_monthly_board', {p_username:financeUser, p_password:financePass, p_month:curMonthPK()});
     if(error) throw error;
     const pen=(data||[]).filter(r=>!r.received);
-    bq={loaded:true, amt:pen.reduce((x,r)=>x+Number(r.monthly_amount||0),0), n:pen.length};
+    bq={loaded:true, amt:pen.reduce((x,r)=>x+Number(r.monthly_amount||0)*(Number(r.due_n)||1),0), n:pen.length};
   }catch(e){ /* baqaya line is optional */ }
 }
 function baqayaHTML(){
@@ -420,15 +420,15 @@ function baqayaHTML(){
 
 
 function renderNav(){
-  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['totals',T.totals]].filter(i=>ok.includes(i[0]));
+  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['totals',T.totals],['activity',(lang==='ur'?'سرگرمی':'Activity')+(actBell>0?` <span style="background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-inline-start:4px;">${actBell}</span>`:'')]].filter(i=>ok.includes(i[0]));
   el('navList').innerHTML = items.map(([id,label])=>`<button data-fv="${id}" class="${financeView===id?'active':''}">${label}</button>`).join('');
-  [...el('navList').children].forEach(b=> b.onclick = ()=>{ financeView = b.dataset.fv; roznamchaPrintMode=false; receiptShown=null; receiptSheet=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); });
+  [...el('navList').children].forEach(b=> b.onclick = ()=>{ financeView = b.dataset.fv; if(financeView==='activity'){ actBell=0; actState.loaded=false; } roznamchaPrintMode=false; receiptShown=null; receiptSheet=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); });
 }
 
 function render(){
   el('navList').style.display = financeOK ? 'flex' : 'none';
   el('finLogoutBtn').style.display = financeOK ? 'inline-block' : 'none';
-  { const mb=el('finMineBtn'); mb.style.display = financeOK ? 'inline-block' : 'none'; mb.textContent = lang==='ur' ? 'میرا لاگ ان' : 'My login'; }
+  { const mb=el('finMineBtn'); mb.style.display = (financeOK && finRole!=='collector') ? 'inline-block' : 'none'; mb.textContent = lang==='ur' ? 'میرا لاگ ان' : 'My login'; }
   const root = el('pageRoot');
   if(!financeOK){ root.innerHTML = renderLogin(); bindEvents(); finPolish(); return; }
   if(!allowedViews().length){ root.innerHTML=`<div class="card"><div class="empty">${lang==='ur'?'اس اکاؤنٹ کو ابھی کوئی اجازت نہیں دی گئی۔ مالک سے رابطہ کریں۔':'This account has no permissions yet. Please contact the owner.'}</div></div>`; bindEvents(); return; }
@@ -437,8 +437,10 @@ function render(){
   else if(financeView==='raseed') root.innerHTML = renderRaseed();
   else if(financeView==='wasooli') root.innerHTML = renderWasooli();
   else if(financeView==='totals') root.innerHTML = renderTotals();
+  else if(financeView==='activity') root.innerHTML = renderActivity();
   else root.innerHTML = renderDashboard();
   bindEvents();
+  if(financeView==='activity') bindActivityEvents();
   drawReceiptQR(); drawSheetQR();
   document.body.classList.toggle('sheetmode',!!(receiptSheet&&financeView==='raseed'));
   finPolish();
@@ -498,6 +500,7 @@ function renderDashboard(){
       <button class="btn" type="submit">${T.addEntry}</button>
     </form>
   </div>`}
+  ${!can('add_entry')?'':renderDonationCard()}
   <div class="card">
     <h3>${T.monthlySummary}</h3>
     ${monthKeys.length ? `<table><tr><th>${T.month}</th><th>${T.totalIncome}</th><th>${T.totalExpense}</th><th>${T.balance}</th></tr>${monthKeys.map(m=>`
@@ -619,6 +622,7 @@ const MONTHS_UR=['جنوری','فروری','مارچ','اپریل','مئی','ج�
 const CATS=[['Monthly Chanda','ماہانہ چندہ'],['Zakat','زکوٰۃ'],['Sadaqah','صدقہ'],['Fitra','فطرہ'],['General Donation','عام عطیہ']];
 function catUr(c){ const x=CATS.find(k=>k[0]===c); return x?x[1]:c; }
 function todayPK(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'}); }
+function monthLab(r,ur){ const c=r&&r.covers; if(!c||c.length<2) return fmtMonth(r&&r.forMonth,ur); const A=ur?MONTHS_UR:MONTHS_EN, ys=[...new Set(c.map(m=>m.slice(0,4)))]; return ys.length===1 ? c.map(m=>A[Number(m.slice(5,7))-1]).join('+')+' '+ys[0] : c.map(m=>fmtMonth(m,ur)).join('+'); }
 function fmtMonth(m,ur){ if(!m) return ''; const p=String(m).split('-'); return (ur?MONTHS_UR:MONTHS_EN)[Number(p[1])-1]+' '+p[0]; }
 function monthRange(first,last){
   const out=[]; let y=Number(first.slice(0,4)), m=Number(first.slice(5,7));
@@ -634,7 +638,7 @@ function setDonorRows(data){
 }
 function mapReceipt(x){
   return {id:x.finance_id, no:x.receipt_no, code:x.access_code||'', donorId:x.donor_id||null, name:x.donor_name||'', nameUr:x.donor_name_ur||'', counted:x.counted!==false,
-    contact:x.donor_contact||'', category:x.category, amount:Number(x.amount), date:x.date, forMonth:x.for_month||'', note:x.note||'', cancelled:!!x.cancelled};
+    contact:x.donor_contact||'', category:x.category, amount:Number(x.amount), date:x.date, forMonth:x.for_month||'', note:x.note||'', cancelled:!!x.cancelled, covers:(x.covers&&x.covers.length>1)?x.covers:null};
 }
 function rcErrMsg(e){
   const m=String((e&&e.message)||e);
@@ -733,9 +737,12 @@ async function printDonor(donorId){
         p_category:'Monthly Chanda',p_amount:df.amount,p_date:todayPK(),p_for_month:df.month,p_note:''});
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
+      try{ await sb.rpc('fin_set_covers',{p_username:financeUser,p_password:financePass,p_id:row.finance_id}); }catch(_e){}
       await loadFinanceData();
       r=receipts.find(x=>x.id===row.finance_id)||mapReceipt(row);
     }catch(ex){ const m=rcErrMsg(ex); toast(m||'Could not prepare the raseed.','err'); return; }
+  } else if(!r.counted && can('raseed_issue')){
+    try{ await sb.rpc('fin_set_covers',{p_username:financeUser,p_password:financePass,p_id:r.id}); await loadFinanceData(); r=receipts.find(x=>x.id===r.id)||r; }catch(_e){}
   }
   receiptShown=r; raseedView='list'; render();
   setTimeout(()=>guardedPrint([r.id]),450);
@@ -838,7 +845,7 @@ const WMK=`<img class="wmk" alt="" draggable="false" src="${WMK_SRC}">`;
 function slipHTML(r,single){
   const d=String(r.date||'').split('-'), dt=d.length===3?d[2]+'-'+d[1]+'-'+d[0]:r.date;
   const en=slipLang==='en';
-  const desc=(en?r.category:catUr(r.category))+(r.forMonth?' — '+fmtMonth(r.forMonth,!en):'')+(r.note?' — '+r.note:'');
+  const desc=(en?r.category:catUr(r.category))+(r.forMonth?' — '+monthLab(r,!en):'')+(r.note?' — '+r.note:'');
   const amt=Number(r.amount).toLocaleString('en-US')+'/-';
   const dm=`<div class="dupmark" data-rid="${esc(String(r.id))}">${en?'DUPLICATE COPY':'ڈپلیکیٹ کاپی'}</div>`;
   const q=r.code?`<div class="slipqr" ${single?'id="rcQr"':'data-code="'+esc(r.code)+'"'} style="left:${en?6.48:9.41}%;top:${en?71.2:71.6}%;width:9.10%"></div>`+
@@ -855,9 +862,9 @@ function slipHTML(r,single){
       `<div class="f nm" style="left:6.477%;top:54.7%;width:87.05%;height:4.4%">${esc(nameForSlip(r))}</div>`+
       `<div class="f ds" style="left:6.477%;top:64.8%;width:50.5%;height:4.6%;font-size:2.4cqw;color:#14213d">${esc(desc)}</div>`+
       `<div class="f num" style="left:63.73%;top:64.8%;width:29.79%;height:4.6%">${amt}</div>`+
-      `<div class="ft" style="left:6%;top:87.4%;width:88%;height:8.4%"><div>Muhtamim (Chairman): Omar Hasaan Chughtai &nbsp;·&nbsp; 0300-6434609, 055-3846565</div><div style="font-weight:500;">Chughtai Road, Zahid Colony, Small Industrial Estate NO.1, Gujranwala</div></div>`+q+dm+`</div>`;
+      `<div class="ft" style="left:6%;top:87.4%;width:88%;height:8.4%"><div>Chairman: Omar Hasaan Chughtai &nbsp;·&nbsp; 0300-6434609, 0322-5600912</div><div style="font-weight:500;">Chughtai Road, Zahid Colony, Small Industrial Estate NO.1, Gujranwala</div></div>`+q+dm+`</div>`;
   }
-  return `<div class="slip">${WMK}<div class="f num ser" style="left:64.832%;top:40.665%;width:15.091%;height:7.856%">${esc(r.no)}</div><div class="f num" style="left:8.484%;top:40.665%;width:28.951%;height:7.856%">${esc(dt)}</div><div class="f nm" style="left:8.808%;top:51.294%;width:67.487%;height:7.856%">${esc(nameForSlip(r))}</div><div class="f num" style="left:8.808%;top:61.922%;width:74.870%;height:7.579%">${amt}</div><div class="f ds" style="left:8.808%;top:63.771%;width:40.155%;height:5.730%">${esc(desc)}</div><div class="ft" style="left:6%;top:87.4%;width:88%;height:8.4%;direction:rtl;font-family:'Noto Nastaliq Urdu','Amiri',serif;font-size:2.0cqw;line-height:1.95"><div>مہتمم : عمر حسان چغتائی &nbsp;|&nbsp; <span dir="ltr" style="font-family:'Work Sans',sans-serif;font-size:2.15cqw">0300-6434609, 055-3846565</span></div><div style="font-weight:500;">چغتائی روڈ، زاہد کالونی، سمال انڈسٹریل اسٹیٹ نمبر 1، گوجرانوالہ</div></div>${q}${dm}</div>`;
+  return `<div class="slip">${WMK}<div class="f num ser" style="left:64.832%;top:40.665%;width:15.091%;height:7.856%">${esc(r.no)}</div><div class="f num" style="left:8.484%;top:40.665%;width:28.951%;height:7.856%">${esc(dt)}</div><div class="f nm" style="left:8.808%;top:51.294%;width:67.487%;height:7.856%">${esc(nameForSlip(r))}</div><div class="f num" style="left:8.808%;top:61.922%;width:74.870%;height:7.579%">${amt}</div><div class="f ds" style="left:8.808%;top:63.771%;width:40.155%;height:5.730%">${esc(desc)}</div><div class="ft" style="left:6%;top:87.4%;width:88%;height:8.4%;direction:rtl;font-family:'Noto Nastaliq Urdu','Amiri',serif;font-size:2.0cqw;line-height:1.95"><div>چیئرمین : عمر حسان چغتائی &nbsp;|&nbsp; <span dir="ltr" style="font-family:'Work Sans',sans-serif;font-size:2.15cqw">0300-6434609, 0322-5600912</span></div><div style="font-weight:500;">چغتائی روڈ، زاہد کالونی، سمال انڈسٹریل اسٹیٹ نمبر 1، گوجرانوالہ</div></div>${q}${dm}</div>`;
 }
 function miniRaseed(r){ return `<div class="slipcell">${slipHTML(r,false)}</div>`; }
 function renderSheet(){
@@ -884,7 +891,7 @@ function renderListInner(){
       ${list.map(r=>`<tr class="${r.cancelled?'wcancel':''}">
         <td>${r.cancelled?'':`<input type="checkbox" class="rcSelBox" data-id="${esc(r.id)}" style="width:auto;margin:0" ${rcSel.has(r.id)?'checked':''}>`}</td><td class="roll">#${esc(r.no)}</td><td>${esc(r.date)}</td>
         <td>${r.name?esc(r.name):'<span style="color:var(--muted);">—</span>'}</td>
-        <td>${esc(r.category)}${r.forMonth?` <span class="chip ok">${esc(fmtMonth(r.forMonth))}</span>`:''}${r.cancelled?' <span class="chip bad">Cancelled</span>':(r.counted?'':' <span class="chip bad">Not received</span>')}</td>
+        <td>${esc(r.category)}${r.forMonth?` <span class="chip ok">${esc(monthLab(r,false))}</span>`:''}${r.cancelled?' <span class="chip bad">Cancelled</span>':(r.counted?'':' <span class="chip bad">Not received</span>')}</td>
         <td>Rs ${r.amount.toLocaleString()}</td>
         <td class="row-actions">${(!r.cancelled&&!r.counted&&(can('wasooli_mark')||can('add_entry')))?`<button class="rcCnt" data-id="${esc(r.id)}">Mark received</button>`:''}${(!r.cancelled&&(printCounts[r.id]||0)>0)?`<span class="chip" title="Printed">🖨 ×${printCounts[r.id]}</span>`:''}${r.cancelled?'':`<button class="rcView" data-id="${esc(r.id)}">View</button>${can('raseed_edit')?`<button class="rcEdit" data-id="${esc(r.id)}">Edit</button>`:''}`}${can('delete_entry')?`<button class="rcDel" data-id="${esc(r.id)}">Delete</button>`:''}</td>
       </tr>`).join('')}</table></div>
@@ -1238,9 +1245,10 @@ function renderCollectors(){
       <label>${C2('Name (optional)','نام (اختیاری)')}</label><input name="n" maxlength="60">
       <label>${C2('Permissions','اجازتیں')}</label>${permBoxes(PERM_DEFAULT)}
       <div id="colAddErr" class="err"></div><button class="btn" type="submit">${C2('Add collector','کلیکٹر شامل کریں')}</button></form></div>
-  <div class="card"><h3>${C2('Your collectors','آپ کے کلیکٹرز')} (${list.length})</h3>
+  <div class="card"><h3>${C2('Your collectors','آپ کے کلیکٹرز')} (${list.length})</h3><button class="btn secondary small" id="colShowCreds" style="margin:0 0 8px;">${colCreds?C2('Hide logins','لاگ ان چھپائیں'):C2('Show usernames & passwords','یوزر نیم اور پاس ورڈ دیکھیں')}</button>
     ${list.length?list.map(c=>`<div class="colItem" data-u="${esc(c.username)}" style="border-top:1px solid var(--line);padding:12px 0;">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b>${esc(c.display_name||c.username)}</b><span class="hint" style="margin:0;">@${esc(c.username)}</span><span class="chip ${c.active?'ok':'bad'}">${c.active?C2('Active','فعال'):C2('Stopped','بند')}</span></div>
+      ${colCreds?(()=>{ const cr=colCreds[c.username]; return `<div class="hint" dir="ltr" style="background:var(--card2,#f4f6f5);border-radius:8px;padding:8px 10px;margin:8px 0;">${C2('Username','یوزر نیم')}: <b>${esc(c.username)}</b> &nbsp;·&nbsp; ${C2('Password','پاس ورڈ')}: <b>${cr?esc(cr):C2('not recorded — press Reset password once to set it','محفوظ نہیں — ایک بار Reset password دبا کر سیٹ کریں')}</b></div>`; })():''}
       <label>${C2('Name','نام')}</label><input class="colName" maxlength="60" value="${esc(c.display_name||'')}">
       ${permBoxes(c.perms||{})}
       <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" class="colActive" ${c.active?'checked':''} style="width:auto;margin:0;"> ${C2('Account active (can log in)','اکاؤنٹ فعال (لاگ ان کر سکتا ہے)')}</label>
@@ -1250,16 +1258,17 @@ function renderCollectors(){
 }
 function readPerms(root){ const o={}; root.querySelectorAll('input[data-k]').forEach(c=>{ o[c.dataset.k]=c.checked; }); return o; }
 function bindCollectorEvents(){
+  const sc=el('colShowCreds'); if(sc) sc.onclick=async()=>{ if(colCreds){ colCreds=null; render(); return; } try{ const {data,error}=await sb.rpc('fin_collector_creds',{p_username:financeUser,p_password:financePass}); if(error) throw error; colCreds={}; (data||[]).forEach(x=>{ colCreds[x.username]=x.pw||''; }); render(); }catch(x){ wToast(colErr(x),'err'); } };
   const f=el('colAddForm');
   if(f) f.onsubmit=async e=>{ e.preventDefault(); const fd=new FormData(f), err=el('colAddErr'); err.textContent='';
     try{ const {error}=await sb.rpc('fin_create_collector',{p_username:financeUser,p_password:financePass,p_new_username:String(fd.get('u')||''),p_new_password:String(fd.get('p')||''),p_display_name:String(fd.get('n')||''),p_perms:readPerms(f)}); if(error) throw error;
-      wToast(C2('Collector added.','کلیکٹر شامل ہو گیا۔')); colList=null; render(); }catch(x){ err.textContent=colErr(x); } };
+      wToast(C2('Collector added.','کلیکٹر شامل ہو گیا۔')); colList=null; colCreds=null; render(); }catch(x){ err.textContent=colErr(x); } };
   document.querySelectorAll('.colSave').forEach(b=> b.onclick=async()=>{ const it=b.closest('.colItem'), msg=it.querySelector('.colMsg'); msg.textContent='';
     try{ const {error}=await sb.rpc('fin_update_collector',{p_username:financeUser,p_password:financePass,p_target:it.dataset.u,p_display_name:it.querySelector('.colName').value,p_perms:readPerms(it),p_active:it.querySelector('.colActive').checked}); if(error) throw error;
       wToast(C2('Saved.','محفوظ ہو گیا۔')); colList=null; render(); }catch(x){ msg.textContent=colErr(x); } });
   document.querySelectorAll('.colPass').forEach(b=> b.onclick=async()=>{ const it=b.closest('.colItem'), msg=it.querySelector('.colMsg'); msg.textContent='';
     const np=prompt(C2('New password for this collector (min 8 characters):','اس کلیکٹر کا نیا پاس ورڈ (کم از کم 8 حروف):')); if(!np) return;
-    try{ const {error}=await sb.rpc('fin_reset_collector_password',{p_username:financeUser,p_password:financePass,p_target:it.dataset.u,p_new_password:np}); if(error) throw error; wToast(C2('Password changed.','پاس ورڈ بدل گیا۔')); }catch(x){ msg.textContent=colErr(x); } });
+    try{ const {error}=await sb.rpc('fin_reset_collector_password',{p_username:financeUser,p_password:financePass,p_target:it.dataset.u,p_new_password:np}); if(error) throw error; wToast(C2('Password changed.','پاس ورڈ بدل گیا۔')); if(colCreds){ colCreds[it.dataset.u]=np; render(); } }catch(x){ msg.textContent=colErr(x); } });
 }
 // ===================== WASOOLI (monthly collection) =====================
 const WL_L={
@@ -1288,7 +1297,7 @@ async function loadBoard(){
   wLoading=true; wBoardKey=wMonth;
   try{
     const {data,error}=await sb.rpc('get_monthly_board',{p_username:financeUser,p_password:financePass,p_month:wMonth}); if(error) throw error;
-    wBoard=(data||[]).map(r=>({id:r.donor_id,name:r.name,contact:r.contact||'',code:r.access_code,amount:Number(r.monthly_amount),active:r.active,received:!!r.received,receiptId:r.receipt_id,no:r.receipt_no,on:r.received_on,amountRecv:Number(r.received_amount||0)}));
+    wBoard=(data||[]).map(r=>({id:r.donor_id,name:r.name,contact:r.contact||'',code:r.access_code,amount:Number(r.monthly_amount),active:r.active,received:!!r.received,receiptId:r.receipt_id,no:r.receipt_no,on:r.received_on,amountRecv:Number(r.received_amount||0),dueN:Number(r.due_n)||0,covers:(r.covers&&r.covers.length>1)?r.covers:null}));
   }catch(e){ showDebugError(e.message||String(e)); }
   wLoading=false; if(financeView==='wasooli') render();
 }
@@ -1314,7 +1323,7 @@ function renderWasooli(){
 }
 function wSummaryHTML(){
   const L=WL(), rec=wBoard.filter(d=>d.received), pen=wBoard.filter(d=>!d.received);
-  const recAmt=rec.reduce((s,d)=>s+(d.amountRecv||d.amount),0), penAmt=pen.reduce((s,d)=>s+d.amount,0), tot=recAmt+penAmt, pct=tot?Math.round(recAmt/tot*100):0;
+  const recAmt=rec.reduce((s,d)=>s+(d.amountRecv||d.amount),0), penAmt=pen.reduce((s,d)=>s+d.amount*(d.dueN||1),0), tot=recAmt+penAmt, pct=tot?Math.round(recAmt/tot*100):0;
   return `<div class="wm-stats"><div class="wm-stat ok"><div class="n">${wRs(recAmt)}</div><div class="l">${L.receivedS} · ${rec.length}</div></div>
     <div class="wm-stat bad"><div class="n">${wRs(penAmt)}</div><div class="l">${L.pendingS} · ${pen.length}</div></div></div>
     <div class="wm-bar"><i style="width:${pct}%"></i></div><div class="wm-pct">${L.pctOf.replace('{p}',pct)}</div>`;
@@ -1325,13 +1334,13 @@ function wListHTML(){
   if(!wBoard.length) return `<div class="empty">${wLoading?L.loading:L.noDonors}</div>`;
   if(!rows.length) return `<div class="empty">${L.noMatch}</div>`;
   return rows.map(d=>`<div class="wrow ${d.received?'is-rcv':''}">
-    <div class="wmain"><b>${esc(d.name)}</b><div class="wsub">${wRs(d.received&&d.amountRecv?d.amountRecv:d.amount)} · ${d.contact?esc(d.contact):L.noPhone}${d.received&&d.no?` · <span class="chip ok">${L.receiptNo} #${esc(d.no)}</span>`:''}</div></div>
+    <div class="wmain"><b>${esc(d.name)}</b><div class="wsub">${wRs(d.received&&d.amountRecv?d.amountRecv:d.amount*(d.dueN||1))} · ${d.contact?esc(d.contact):L.noPhone}${d.received&&d.no?` · <span class="chip ok">${L.receiptNo} #${esc(d.no)}</span>`:''}${d.received&&d.covers?` <span class="chip ok">${d.covers.length} ${lang==='ur'?'مہینے':'months'}</span>`:''}${!d.received&&d.dueN>1?` <span class="chip bad">${d.dueN} ${lang==='ur'?'مہینے باقی':'months due'}</span>`:''}</div></div>
     ${can('wasooli_mark')?`<div class="wseg"><button class="wbtn ${d.received?'on rcv':''}" data-act="rcv" data-id="${esc(d.id)}">${L.received}</button><button class="wbtn ${!d.received?'on not':''}" data-act="not" data-id="${esc(d.id)}">${L.notReceived}</button></div>${d.received?msgButtonsHTML(d):''}`:`<div class="wseg"><span class="chip ${d.received?'ok':'bad'}">${d.received?L.received:L.notReceived}</span></div>`}${can('donors_manage')?`<button class="btn secondary small wdelDonor" data-id="${esc(d.id)}" style="margin:0;color:var(--bad);">${L.delDonor}</button>`:''}</div>`).join('');
 }
 function renderBoardShell(){
   const L=WL(), cur=curMonthPK(), ur=lang==='ur';
   return `<div class="card"><div class="wm-nav"><button class="wm-arrow" id="wmPrev" aria-label="${L.prev}">${ur?'›':'‹'}</button><div class="wm-title">${esc(fmtMonth(wMonth,ur))}</div><button class="wm-arrow" id="wmNext" aria-label="${L.next}" ${wMonth>=cur?'disabled':''}>${ur?'‹':'›'}</button></div>
-    <div id="wbSummary">${wSummaryHTML()}</div></div>
+    <div id="wbSummary">${wSummaryHTML()}</div>${can('raseed_view')?`<button class="btn secondary small" id="wbPrintAll" style="margin-top:12px;">🖨 ${lang==='ur'?'تمام ماہانہ رسیدیں ایک ساتھ نکالیں':'Print all monthly receipts'}</button>`:''}</div>
   <div class="card"><label class="chk" style="display:flex;gap:8px;align-items:center;margin:0 0 10px;font-weight:500;"><input type="checkbox" id="wbAuto" ${wAuto()?'checked':''} style="width:auto;margin:0;"> ${L.autoWa}</label><input id="wbSearch" placeholder="${L.search}" value="${esc(wSearch)}" autocomplete="off"><div id="wbList" style="margin-top:10px;">${wListHTML()}</div></div>`;
 }
 function refreshBoardParts(){ const a=el('wbSummary'), b=el('wbList'); if(a) a.innerHTML=wSummaryHTML(); if(b) b.innerHTML=wListHTML(); }
@@ -1396,6 +1405,7 @@ async function deleteDonor(id){
 function bindWasooliEvents(){
   const L=WL();
   document.querySelectorAll('[data-wv]').forEach(b=> b.onclick=()=>{ wView=b.dataset.wv; wEditId=null; wBulkResult=null; render(); });
+  const pall=el('wbPrintAll'); if(pall) pall.onclick=printAllMonthly;
   const pv=el('wmPrev'), nx=el('wmNext');
   if(pv) pv.onclick=()=>{ wMonth=shiftMonth(wMonth,-1); wBoardKey=null; render(); };
   if(nx) nx.onclick=()=>{ if(wMonth<curMonthPK()){ wMonth=shiftMonth(wMonth,1); wBoardKey=null; render(); } };
@@ -1459,7 +1469,7 @@ function msgButtonsHTML(d){
 function sendMsg(id,ch){ const d=wBoard.find(x=>x.id===id); if(!d||!d.received||!d.contact||!wSet) return; wMarkSent(d,ch); window.open(ch==='wa'?waUrl(d):smsUrl(d), ch==='wa'?'_blank':'_self'); refreshBoardParts(); }
 function renderSettingsView(){
   const L=WL(); if(!wSet) return `<div class="card"><div class="empty">${L.loading}</div></div>`;
-  const colHTML = finRole==='finance' ? renderCollectors() : '';
+  const colHTML = (finRole==='finance'&&finSuper) ? renderCollectors() : '';
   const canSave=can('settings');
   return colHTML.length && !0 ? renderSettingsCore(L,canSave)+colHTML : renderSettingsCore(L,canSave);
 }
@@ -1494,8 +1504,8 @@ function bindEvents(){
       if(data === 'finance' || data === 'collector'){
         let pr={role:data,perms:{}};
         try{ const r=await sb.rpc('fin_my_perms',{p_username:u,p_password:g.pw}); if(r.error) throw r.error; pr=r.data||pr; }catch(e2){ if(data!=='finance'){ el('finErr').textContent=T.wrongCreds; return; } }
-        finRole=pr.role==='collector'?'collector':'finance'; fperms=pr.perms||{};
-        financeUser=u; financePass=g.pw; financeOK=true; financeView=allowedViews()[0]||'dashboard'; await loadFinanceData(); renderNav(); render(); }
+        finRole=pr.role==='collector'?'collector':'finance'; fperms=pr.perms||{}; finSuper=!!pr.super; colCreds=null;
+        financeUser=u; financePass=g.pw; financeOK=true; financeView=allowedViews()[0]||'dashboard'; finLog('login'); await loadFinanceData(); renderNav(); render(); startActPoll(); finPushInit(); }
       else { el('finErr').textContent = data === 'locked' ? T.lockedMsg : T.wrongCreds; }
     }catch(e){ showDebugError(e.message || String(e)); }
   };
@@ -1519,6 +1529,7 @@ function bindEvents(){
   document.querySelectorAll('[data-rt]').forEach(b=> b.onclick = ()=>{ roznamchaType = b.dataset.rt; render(); });
 
   const finForm = el('finForm');
+  bindDonationEvents();
   const categorySelect = el('categorySelect');
   if(categorySelect) categorySelect.onchange = ()=>{ el('categoryOther').style.display = categorySelect.value==='__other' ? 'block' : 'none'; };
   if(finForm) finForm.onsubmit = async e=>{
@@ -1592,7 +1603,181 @@ function bindEvents(){
   });
 }
 
-el('finLogoutBtn').onclick = ()=>{ mfaBye(financeUser,financePass); finRole='finance'; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
+el('finLogoutBtn').onclick = ()=>{ { const lu=financeUser, lp=financePass; const bye=()=>{ try{ mfaBye(lu,lp); }catch(e){} }; try{ Promise.race([sb.rpc('fin_log_event',{p_username:lu,p_password:lp,p_kind:'logout'}),new Promise(r=>setTimeout(r,2500))]).then(bye,bye); }catch(e){ bye(); } } stopActPoll(); { const bb=el('finBellBtn'); if(bb) bb.style.display='none'; } finRole='finance'; finSuper=false; colCreds=null; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
+
+/* ===== activity, bell, push (finance) ===== */
+const FIN_VAPID='BNfTBOawSSkJVxyw9z7yT12vHGMgUFYZ-m-uTUKnGwunuJgPkjgxF-bfml5c-NMMpqFndjjBMi5sVohOTkte9wY';
+let actState={loaded:false,loading:false,rows:[],sum:[],actor:'',day:'',money:false,more:true,err:''}, actBell=0, actTimer=null;
+function actSeenKey(){ return 'actSeen:'+(financeUser||''); }
+function actTime(t){ try{ return new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}); }catch(e){ return String(t); } }
+function actTimeOnly(t){ try{ return new Date(t).toLocaleTimeString('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',minute:'2-digit',hour12:true}); }catch(e){ return ''; } }
+function actText(a){
+  const rs=n=>'Rs '+Number(Math.abs(n)).toLocaleString('en-US'), d=a.detail||{}, par=a.party?(' '+(a.delta>=0?'from':'for')+' '+a.party):'', cat=[d.category,d.months].filter(Boolean).join(', ');
+  const no=a.ref?' · #'+a.ref:'';
+  switch(a.action){
+    case 'login': return C2('Logged in','لاگ ان کیا');
+    case 'logout': return C2('Logged out','لاگ آؤٹ کیا');
+    case 'monthly.received': case 'receipt.received': return C2('Collected ','وصول کیے ')+rs(a.delta)+par+(cat?' ('+cat+')':'')+no;
+    case 'monthly.cancel': case 'receipt.unreceived': return C2('Reversed ','واپس کیے ')+rs(a.delta)+par+no;
+    case 'entry.add': return a.delta>0?C2('Added income ','آمدنی درج کی ')+rs(a.delta)+(cat?' ('+cat+')':'')+par+no:C2('Added entry ','اندراج کیا ')+(a.amount?rs(a.amount):'')+(cat?' ('+cat+')':'');
+    case 'delete': return C2('Deleted entry ','اندراج حذف کیا ')+(a.amount?rs(a.amount):'')+par+no;
+    case 'update': return C2('Edited entry ','اندراج میں ترمیم کی ')+(a.delta?('('+(a.delta>0?'+':'−')+rs(a.delta)+')'):'')+par+no;
+    case 'issue': return C2('Issued receipt','رسید جاری کی')+par+no;
+    case 'receipt.print': return C2('Printed receipt','رسید پرنٹ کی')+par+no;
+    case 'receipt.reprint': return C2('Reprinted receipt (duplicate)','رسید دوبارہ پرنٹ کی (ڈپلیکیٹ)')+par+no;
+    case 'collector.create': return C2('Created collector ','کلیکٹر بنایا ')+(a.party||'');
+    case 'collector.update': return C2('Updated collector ','کلیکٹر اپڈیٹ کیا ')+(a.party||'');
+    case 'collector.password_reset': return C2('Reset password of ','پاس ورڈ بدلا: ')+(a.party||'');
+    case 'creds.view': return C2('Viewed collector logins','کلیکٹر لاگ ان دیکھے');
+    default: return a.action+(a.delta?(' '+(a.delta>0?'+':'−')+rs(a.delta)):'')+par+no;
+  }
+}
+async function actLoad(reset){
+  if(actState.loading) return; actState.loading=true; actState.err='';
+  try{
+    const before=reset?null:(actState.rows.length?actState.rows[actState.rows.length-1].id:null);
+    const day=actState.day||null;
+    const r=await sb.rpc('fin_activity_list',{p_username:financeUser,p_password:financePass,p_limit:60,p_before:before,p_actor:actState.actor||null,p_day:day,p_money:!!actState.money}); if(r.error) throw r.error;
+    const rows=r.data||[]; actState.rows=reset?rows:actState.rows.concat(rows); actState.more=rows.length>=60;
+    if(reset){ const t=todayPK(); const from=new Date(Date.now()-29*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
+      const s=await sb.rpc('fin_activity_summary',{p_username:financeUser,p_password:financePass,p_from:from,p_to:t}); if(s.error) throw s.error; actState.sum=s.data||[]; }
+    actState.loaded=true;
+    try{ const b=await sb.rpc('fin_activity_bell',{p_username:financeUser,p_password:financePass,p_after:0}); if(!b.error&&b.data&&b.data[0]){ localStorage.setItem(actSeenKey(),String(b.data[0].max_id)); } }catch(e){}
+    actBell=0;
+  }catch(e){ actState.err=String(e&&e.message||e); }
+  actState.loading=false; if(financeView==='activity'){ render(); renderNav(); }
+}
+function renderActivity(){
+  if(!actState.loaded && !actState.loading) actLoad(true);
+  const ur=lang==='ur';
+  const actors=[...new Map([...actState.sum.map(x=>[x.actor,x.actor_name]),...actState.rows.map(x=>[x.actor,x.actor_name])]).entries()];
+  const sumRows=actState.sum.filter(s=>!actState.actor||s.actor===actState.actor).filter(s=>!actState.day||String(s.day)===actState.day);
+  const sumHTML=sumRows.length?sumRows.map(s=>`<div class="wrow"><div class="wmain"><b>${esc(s.actor_name)}</b> <span class="hint" style="margin:0;">${esc(s.day)}</span>
+    <div class="wsub">${C2('Collected','وصولی')}: <b>Rs ${Number(s.collected||0).toLocaleString('en-US')}</b> · ${s.money_events} ${C2('money entries','رقم کے اندراجات')} · ${C2('logins','لاگ ان')}: ${s.logins}${s.first_login?' · '+C2('first in','پہلا لاگ ان')+' '+actTimeOnly(s.first_login):''}${s.last_logout?' · '+C2('last out','آخری لاگ آؤٹ')+' '+actTimeOnly(s.last_logout):''}${s.last_action?' · '+C2('last action','آخری عمل')+' '+actTimeOnly(s.last_action):''}</div></div></div>`).join(''):`<div class="empty">${actState.loading?C2('Loading…','لوڈ ہو رہا ہے…'):C2('No activity yet.','ابھی کوئی سرگرمی نہیں۔')}</div>`;
+  const evHTML=actState.rows.length?actState.rows.map(a=>`<div class="wrow" style="align-items:flex-start;"><div class="wmain"><b>${esc(a.actor_name)}</b> <span class="hint" style="margin:0;">${esc(actTime(a.at))}</span>
+    <div class="wsub" style="${a.delta>0?'color:var(--ok);font-weight:600;':a.delta<0?'color:var(--bad);font-weight:600;':''}">${esc(actText(a))}</div></div></div>`).join(''):`<div class="empty">${actState.loading?C2('Loading…','لوڈ ہو رہا ہے…'):C2('Nothing to show.','دکھانے کو کچھ نہیں۔')}</div>`;
+  return `<h2 class="page-title">${C2('Activity','سرگرمی')}</h2><p class="page-sub">${C2('Every login, logout and money movement by collectors and finance users.','کلیکٹرز اور فنانس صارفین کے ہر لاگ ان، لاگ آؤٹ اور رقم کی نقل و حرکت کا ریکارڈ۔')}</p>
+  <div class="card"><div class="grid2"><div><label>${C2('Person','شخص')}</label><select id="actActor"><option value="">${C2('Everyone','سب')}</option>${actors.map(([u,n])=>`<option value="${esc(u)}" ${actState.actor===u?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+    <div><label>${C2('Day','دن')}</label><input type="date" id="actDay" value="${esc(actState.day)}"></div></div>
+    <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" id="actMoney" ${actState.money?'checked':''} style="width:auto;margin:0;"> ${C2('Money movements only','صرف رقم والے اندراجات')}</label>
+    ${actState.err?`<div class="err">${esc(actState.err)}</div>`:''}
+    <div style="margin-top:10px;display:flex;gap:8px;"><button class="btn small" id="actRefresh" style="margin:0;">${C2('Refresh','تازہ کریں')}</button><button class="btn secondary small" id="actClear" style="margin:0;">${C2('Clear filters','فلٹر ہٹائیں')}</button></div></div>
+  <div class="card"><h3>${C2('Daily summary (last 30 days)','روزانہ خلاصہ (آخری 30 دن)')}</h3>${sumHTML}</div>
+  <div class="card"><h3>${C2('All events','تمام واقعات')}</h3>${evHTML}${actState.more&&actState.rows.length?`<button class="btn secondary small" id="actMore" style="margin-top:10px;">${C2('Load more','مزید دکھائیں')}</button>`:''}</div>`;
+}
+function bindActivityEvents(){
+  const g=id=>el(id), reload=()=>{ actState.loaded=false; actState.rows=[]; render(); };
+  if(g('actActor')) g('actActor').onchange=e=>{ actState.actor=e.target.value; actLoad(true); };
+  if(g('actDay')) g('actDay').onchange=e=>{ actState.day=e.target.value; actLoad(true); };
+  if(g('actMoney')) g('actMoney').onchange=e=>{ actState.money=e.target.checked; actLoad(true); };
+  if(g('actRefresh')) g('actRefresh').onclick=()=>actLoad(true);
+  if(g('actClear')) g('actClear').onclick=()=>{ actState.actor=''; actState.day=''; actState.money=false; actLoad(true); };
+  if(g('actMore')) g('actMore').onclick=()=>actLoad(false);
+}
+async function actPoll(){
+  if(!financeOK||!can('activity_view')||document.hidden) return;
+  try{
+    const seen=Number(localStorage.getItem(actSeenKey())||0);
+    const r=await sb.rpc('fin_activity_bell',{p_username:financeUser,p_password:financePass,p_after:seen}); if(r.error) return;
+    const row=(r.data||[])[0]; if(!row) return;
+    if(!localStorage.getItem(actSeenKey())){ localStorage.setItem(actSeenKey(),String(row.max_id)); actBell=0; }
+    else actBell=financeView==='activity'?0:Number(row.n||0);
+    renderNav();
+  }catch(e){}
+}
+function startActPoll(){ stopActPoll(); if(can('activity_view')){ actPoll(); actTimer=setInterval(actPoll,60000); } }
+function stopActPoll(){ if(actTimer){ clearInterval(actTimer); actTimer=null; } actBell=0; actState={loaded:false,loading:false,rows:[],sum:[],actor:'',day:'',money:false,more:true,err:''}; }
+function finLog(kind){ try{ return sb.rpc('fin_log_event',{p_username:financeUser,p_password:financePass,p_kind:kind}); }catch(e){ return Promise.resolve(); } }
+function finB64u8(b){ const pad='='.repeat((4-b.length%4)%4); const r=atob((b+pad).replace(/-/g,'+').replace(/_/g,'/')); const o=new Uint8Array(r.length); for(let i=0;i<r.length;i++) o[i]=r.charCodeAt(i); return o; }
+function finPushOK(){ return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window); }
+async function finPushSubscribe(){
+  const reg=await navigator.serviceWorker.ready;
+  const sub=(await reg.pushManager.getSubscription())||(await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:finB64u8(FIN_VAPID)}));
+  const j=sub.toJSON(); const r=await sb.rpc('fin_save_push_sub',{p_username:financeUser,p_password:financePass,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_lang:lang==='ur'?'ur':'en'}); if(r.error) throw r.error;
+}
+async function finPushInit(){
+  let b=el('finBellBtn');
+  const want=financeOK&&can('notify')&&finPushOK();
+  if(!want){ if(b) b.style.display='none'; return; }
+  if(!b){ b=document.createElement('button'); b.className='logout-btn'; b.id='finBellBtn'; b.style.marginInlineEnd='6px'; const mb=el('finMineBtn'); mb.parentNode.insertBefore(b,mb); }
+  if(Notification.permission==='granted'){ try{ await finPushSubscribe(); b.style.display='none'; }catch(e){ b.style.display='inline-block'; b.textContent='🔔 '+C2('Retry notifications','نوٹیفکیشن دوبارہ'); } }
+  else if(Notification.permission==='denied'){ b.style.display='none'; }
+  else { b.style.display='inline-block'; b.textContent='🔔 '+C2('Notifications','نوٹیفکیشن'); }
+  b.onclick=async()=>{
+    const ios=/iphone|ipad|ipod/i.test(navigator.userAgent), sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true;
+    if(ios&&!sa){ toast(C2('On iPhone: add this site to Home Screen first, then open it from there.','آئی فون پر: پہلے اس سائٹ کو ہوم اسکرین پر شامل کریں، پھر وہیں سے کھولیں۔'),'err'); return; }
+    try{ const p=await Notification.requestPermission(); if(p!=='granted'){ toast(C2('Notifications were not allowed.','نوٹیفکیشن کی اجازت نہیں دی گئی۔'),'err'); return; } await finPushSubscribe(); b.style.display='none'; toast(C2('Notifications are on.','نوٹیفکیشن آن ہو گئے۔')); }
+    catch(e){ toast(C2('Could not turn on notifications.','نوٹیفکیشن آن نہیں ہو سکے۔'),'err'); }
+  };
+}
+/* ===== end activity ===== */
+
+/* ===== temporary donation (dashboard) + print all monthly ===== */
+function renderDonationCard(){
+  const pr=can('raseed_view');
+  return `<div class="card" id="donCard"><h3>${C2('Temporary donation (not a monthly donor)','عارضی عطیہ (ماہانہ ڈونر نہیں)')}</h3>
+    <p class="hint">${C2('Someone gives a one-time donation? Enter it here. It counts in Dashboard, Totals and Roz Namcha, and you can print the receipt right away. No need to add the person to Donors.','کسی نے ایک بار عطیہ دیا؟ یہیں درج کریں۔ یہ ڈیش بورڈ، کل حساب اور روزنامچے میں شمار ہوگا اور رسید فوراً پرنٹ ہو سکتی ہے۔ ڈونرز میں شامل کرنے کی ضرورت نہیں۔')}</p>
+    <form id="donForm" novalidate autocomplete="off">
+      <div class="grid2"><div><label>${C2('Name (optional)','نام (اختیاری)')}</label><input name="name" maxlength="100"></div><div><label>${C2('Mobile (optional)','موبائل (اختیاری)')}</label><input name="contact" inputmode="tel" maxlength="20"></div></div>
+      <div class="grid2"><div><label>${T.amount}</label><input name="amount" type="number" min="1" inputmode="numeric"></div><div><label>${T.date}</label><input name="date" type="date" value="${todayPK()}"></div></div>
+      <div class="grid2"><div><label>${T.category}</label><select name="cat"><option value="Donation">${T.catDonation}</option><option value="Zakat">${T.catZakat}</option></select></div><div><label>${T.note}</label><input name="note" maxlength="200"></div></div>
+      <div id="donErr" class="err"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        ${pr?`<button class="btn" type="button" data-dm="ur" style="margin:0;">${C2('Save & print (اردو)','محفوظ کریں اور پرنٹ (اردو)')}</button><button class="btn" type="button" data-dm="en" style="margin:0;">${C2('Save & print (English)','محفوظ کریں اور پرنٹ (English)')}</button>`:''}
+        <button class="btn secondary" type="button" data-dm="" style="margin:0;">${C2('Save only','صرف محفوظ کریں')}</button></div>
+    </form></div>`;
+}
+let donBusy=false;
+async function saveDonation(mode){
+  if(donBusy) return; const f=el('donForm'); if(!f) return; const fd=new FormData(f), err=el('donErr'); err.textContent='';
+  const amount=Number(fd.get('amount')), date=String(fd.get('date')||'');
+  if(!(amount>0)||!date){ err.textContent=T.fillRequired; return; }
+  donBusy=true;
+  try{
+    const {data,error}=await sb.rpc('fin_add_donation',{p_username:financeUser,p_password:financePass,p_amount:amount,p_date:date,p_name:String(fd.get('name')||''),p_contact:String(fd.get('contact')||''),p_note:String(fd.get('note')||''),p_category:String(fd.get('cat')||'Donation')});
+    if(error) throw error;
+    const row=Array.isArray(data)?data[0]:data;
+    await loadFinanceData();
+    if(mode && can('raseed_view')){
+      slipLang=mode; try{ localStorage.setItem('slipLang',mode); }catch(e){}
+      const r=receipts.find(x=>x.id===row.finance_id);
+      if(r){ receiptShown=r; financeView='raseed'; raseedView='list'; render(); renderNav(); setTimeout(()=>guardedPrint([r.id]),450); donBusy=false; return; }
+    }
+    toast(C2('Saved. Receipt #','محفوظ ہو گیا۔ رسید نمبر ')+row.receipt_no); render();
+  }catch(e){
+    const m=String((e&&e.message)||e); err.textContent=/invalid_amount/.test(m)?C2('Check the amount.','رقم چیک کریں۔'):/invalid_date/.test(m)?C2('Check the date.','تاریخ چیک کریں۔'):/invalid_input/.test(m)?C2('Check the name/note (no < > characters).','نام/نوٹ چیک کریں (< > نہ ہوں)۔'):/unauthorized|forbidden/.test(m)?C2('Not allowed. Log in again.','اجازت نہیں۔ دوبارہ لاگ ان کریں۔'):C2('Could not save. Try again.','محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔');
+  }
+  donBusy=false;
+}
+function bindDonationEvents(){ document.querySelectorAll('#donForm [data-dm]').forEach(b=> b.onclick=()=>saveDonation(b.dataset.dm)); }
+let paBusy=false;
+async function printAllMonthly(){
+  if(paBusy) return; paBusy=true; const btn=el('wbPrintAll'); const month=wMonth, ur=lang==='ur';
+  const setTxt=t=>{ const b=el('wbPrintAll'); if(b) b.textContent=t; };
+  try{
+    setTxt(ur?'تیار ہو رہا ہے…':'Preparing…');
+    await loadFinanceData();
+    const rows=wBoard.filter(d=>d.active!==false);
+    if(!rows.length){ toast(ur?'کوئی ماہانہ ڈونر نہیں۔':'No monthly donors.','err'); paBusy=false; setTxt('🖨 '+(ur?'تمام ماہانہ رسیدیں ایک ساتھ نکالیں':'Print all monthly receipts')); return; }
+    const find=d=>receipts.find(x=>x.donorId===d.id&&!x.cancelled&&x.category==='Monthly Chanda'&&(x.forMonth===month||(x.covers||[]).includes(month)));
+    const need=rows.filter(d=>!find(d));
+    if(need.length){
+      if(!can('raseed_issue')){ toast(ur?'نئی رسیدیں بنانے کی اجازت نہیں؛ صرف موجود رسیدیں نکلیں گی۔':'You cannot issue new receipts; only existing ones will print.','err'); }
+      else if(confirm(ur?`${need.length} ڈونرز کی رسید ابھی بنی نہیں۔ ان کی بھی بنا دوں؟`:`${need.length} donors do not have a receipt for ${fmtMonth(month)} yet. Create them now?`)){
+        let i=0; for(const d of need){ i++; setTxt((ur?'رسیدیں بن رہی ہیں ':'Creating ')+i+'/'+need.length);
+          try{ const {data,error}=await sb.rpc('issue_receipt_v2',{p_username:financeUser,p_password:financePass,p_donor_id:d.id,p_name:d.name,p_contact:d.contact||'',p_category:'Monthly Chanda',p_amount:d.amount,p_date:todayPK(),p_for_month:month,p_note:''}); if(error) throw error;
+            const row=Array.isArray(data)?data[0]:data; try{ await sb.rpc('fin_set_covers',{p_username:financeUser,p_password:financePass,p_id:row.finance_id}); }catch(_e){}
+          }catch(e){ /* skip this donor, continue with the rest */ } }
+        await loadFinanceData();
+      }
+    }
+    const list=rows.map(find).filter(Boolean).sort((a,b)=>String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()));
+    if(!list.length){ toast(ur?'پرنٹ کے لیے کوئی رسید نہیں۔':'No receipts to print.','err'); }
+    else { receiptSheet=list; financeView='raseed'; raseedView='list'; render(); renderNav(); }
+  }catch(e){ toast(ur?'تیار نہیں ہو سکا۔ دوبارہ کوشش کریں۔':'Could not prepare. Try again.','err'); }
+  paBusy=false; setTxt('🖨 '+(ur?'تمام ماہانہ رسیدیں ایک ساتھ نکالیں':'Print all monthly receipts'));
+}
+/* ===== end temp donation ===== */
 
 const FPH_RE=/(?:\+92|0092|92|0)3\d{2}[- ]?\d{7}/g;
 function finLinkify(root){
