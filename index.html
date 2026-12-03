@@ -690,10 +690,10 @@ function remindLink(d){ return 'https://wa.me/'+waNumber(d.contact)+'?text='+enc
 
 
 /* ===== print-once guard: first print is free, a re-print needs the password again (checked on the server) ===== */
-function askReprintPw(n){
+function askReprintPw(n,mode){
   return new Promise(resolve=>{
     const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:14px';
-    d.innerHTML='<div class="card" style="max-width:380px;width:100%;margin:0;"><h3 style="margin-top:0;">Print again?</h3><p style="font-size:13px;color:var(--muted);">'+(n>1?n+' of these receipts were':'This receipt was')+' already printed. Enter your password to print again. This will be recorded.</p><form novalidate autocomplete="off"><input type="password" name="pw" autocomplete="current-password" placeholder="Your password"><div class="rpErr" style="color:var(--bad);font-size:13px;min-height:18px;margin-top:6px;"></div><div style="display:flex;gap:8px;margin-top:8px;"><button class="btn" style="margin:0;">Print</button><button type="button" class="btn secondary rpX" style="margin:0;">Cancel</button></div></form></div>';
+    d.innerHTML='<div class="card" style="max-width:380px;width:100%;margin:0;"><h3 style="margin-top:0;">'+(mode==='file'?'Download PDF':'Print again?')+'</h3><p style="font-size:13px;color:var(--muted);">'+(mode==='file'?'Enter your login password to download. This will be recorded.':((n>1?n+' of these receipts were':'This receipt was')+' already printed. Enter your password to print again. This will be recorded.'))+'</p><form novalidate autocomplete="off"><input type="password" name="pw" autocomplete="current-password" placeholder="Your password"><div class="rpErr" style="color:var(--bad);font-size:13px;min-height:18px;margin-top:6px;"></div><div style="display:flex;gap:8px;margin-top:8px;"><button class="btn" style="margin:0;">Print</button><button type="button" class="btn secondary rpX" style="margin:0;">Cancel</button></div></form></div>';
     document.body.appendChild(d); const inp=d.querySelector('input'); inp.focus();
     d.querySelector('.rpX').onclick=()=>{ d.remove(); resolve(null); };
     d.querySelector('form').onsubmit=e=>{ e.preventDefault(); const v=inp.value; if(!v){ d.querySelector('.rpErr').textContent='Password required.'; return; } d.remove(); resolve(v); };
@@ -703,7 +703,12 @@ async function guardedPrint(ids,mode){
   ids=[...new Set((ids||[]).filter(Boolean))]; if(!ids.length) return;
   const dupIds=ids.filter(id=>(printCounts[id]||0)>0).map(String); const again=dupIds.length; let pw='';
   for(let attempt=0; attempt<3; attempt++){
-    if(again){ pw=await askReprintPw(again); if(pw===null) return; }
+    if(again||mode==='file'){ pw=await askReprintPw(again,mode); if(pw===null) return; }
+    if(mode==='file'){
+      let ok=(pw===financePass);
+      if(ok){ try{ const v=await sb.rpc('fin_my_perms',{p_username:financeUser,p_password:pw}); if(v.error) ok=false; }catch(_e){ ok=false; } }
+      if(!ok){ toast('Wrong password.','err'); if(attempt<2) continue; return; }
+    }
     try{
       const {data,error}=await sb.rpc('fin_receipt_print',{p_username:financeUser,p_password:financePass,p_ids:ids,p_reauth:pw}); if(error) throw error;
       (data||[]).forEach(x=>{ printCounts[x.r_id]=x.r_n; });
@@ -711,7 +716,7 @@ async function guardedPrint(ids,mode){
       document.body.classList.add('printok');
       document.querySelectorAll('.dupmark').forEach(n=>{ if(dupIds.includes(n.dataset.rid)) n.classList.add('dupon'); });
       const done=()=>{ document.body.classList.remove('printok'); document.querySelectorAll('.dupmark.dupon').forEach(n=>n.classList.remove('dupon')); window.removeEventListener('afterprint',done); };
-      if(mode==='file'){ try{ downloadSlipsFile(ids,dupIds); toast('File downloaded. Counted as printed.'); }catch(_e){ toast('Could not create the file.','err'); } done(); render(); return; }
+      if(mode==='file'){ toast('Preparing PDF…'); try{ await downloadSlipsPdf(ids); toast('PDF downloaded. Counted as printed.'); }catch(_e){ try{ downloadSlipsFile(ids,dupIds); toast('PDF tool not available — HTML file downloaded instead. Counted as printed.'); }catch(_e2){ toast('Could not create the file.','err'); } } done(); render(); return; }
       window.addEventListener('afterprint',done); setTimeout(done,45000);
       window.print(); return;
     }catch(e){
@@ -720,6 +725,26 @@ async function guardedPrint(ids,mode){
       toast('Could not print. Please try again.','err'); return;
     }
   }
+}
+function loadPdfKit(){ return new Promise((res,rej)=>{ if(window.PDFK) return res(); const sc=document.createElement('script'); sc.src='vendor-pdf.js?v=1'; sc.onload=()=>window.PDFK?res():rej(new Error('pdfkit')); sc.onerror=()=>rej(new Error('pdfkit')); document.head.appendChild(sc); }); }
+async function downloadSlipsPdf(ids){
+  await loadPdfKit();
+  const sheets=[...document.querySelectorAll('.mini-sheet')], single=document.getElementById('printArea');
+  const targets=sheets.length?sheets:(single?[single]:[]); if(!targets.length) throw new Error('nothing');
+  const st=document.createElement('style'); st.textContent='.slipcell{outline:none!important}.slipsingle{box-shadow:none!important;max-width:760px!important;width:760px!important}'; document.head.appendChild(st);
+  try{
+    try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(_e){}
+    const {jsPDF}=window.PDFK; const pdf=new jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true});
+    for(let i=0;i<targets.length;i++){
+      const n=targets[i]; if(i>0) pdf.addPage();
+      const png=await window.PDFK.toPng(n,{pixelRatio:sheets.length?3:3,backgroundColor:'#ffffff',cacheBust:false});
+      const w=n.offsetWidth, h=n.offsetHeight;
+      if(sheets.length){ const pw=193, ph=pw*h/w; pdf.addImage(png,'PNG',(210-pw)/2,(297-ph)/2,pw,ph,undefined,'FAST'); }
+      else { const pw=190, ph=pw*h/w; pdf.addImage(png,'PNG',10,10,pw,ph,undefined,'FAST'); }
+    }
+    const nums=receipts.filter(r=>ids.includes(r.id)).map(r=>Number(r.no)).filter(Boolean).sort((a,b)=>a-b);
+    pdf.save('Raseed-'+todayPK()+(nums.length?('-No'+nums[0]+(nums.length>1?'-to-'+nums[nums.length-1]:'')):'')+'.pdf');
+  } finally { st.remove(); }
 }
 function downloadSlipsFile(ids,dupIds){
   const nodes=[...document.querySelectorAll('.mini-sheet, #printArea')]; if(!nodes.length) throw new Error('nothing');
@@ -869,16 +894,16 @@ const WMK_SRC='data:image/webp;base64,UklGRtzrAgBXRUJQVlA4WAoAAAAQAAAABwYAOQQAQU
 const WMK=`<img class="wmk" alt="" draggable="false" src="${WMK_SRC}">`;
 const FRM='';
 const NOTE_UR='<div class="hl" style="top:%T1%">دسمبر 2026 سے تمام ڈیٹا آن لائن ہے، اپنا ڈیٹا اس لنک / کیو آر کوڈ سے چیک کر سکتے ہیں۔</div><div class="hl" style="top:%T2%">ہماری ایپ / ویب سائٹ ڈاؤن لوڈ کریں اور اپنا ریکارڈ کبھی بھی چیک کریں۔</div>';
-const NOTE=NOTE_UR.replace('%T1%','90.4%').replace('%T2%','94.2%');
+const NOTE=NOTE_UR.replace('%T1%','91.2%').replace('%T2%','94.8%');
 function slipHTML(r,single){
   const d=String(r.date||'').split('-'), dt=d.length===3?d[2]+'-'+d[1]+'-'+d[0]:r.date;
   const en=slipLang==='en';
   const desc=(en?r.category:catUr(r.category))+(r.forMonth?' — '+monthLab(r,!en):'')+(r.note?' — '+r.note:'');
   const amt=Number(r.amount).toLocaleString('en-US')+'/-';
   const dm=`<div class="dupmark" data-rid="${esc(String(r.id))}">${en?'DUPLICATE COPY':'ڈپلیکیٹ کاپی'}</div>`;
-  const q=r.code?`<div class="slipqr" ${single?'id="rcQr"':'data-code="'+esc(r.code)+'"'} style="left:${en?6.48:9.41}%;top:${en?71.2:71.6}%;width:9.10%"></div>`+
-    (en?`<div class="lb" style="left:16.9%;top:74.3%;font-size:1.75cqw;line-height:1.5">Code: <b style="font-size:2.1cqw;color:#14213d">${esc(r.code)}</b><br>Scan to verify</div>`
-       :`<div class="qrt" style="left:20.03%;top:73.2%;width:14.16%;font-size:1.9cqw">کوڈ: <b style="font-family:'Work Sans',sans-serif">${esc(r.code)}</b><br>اسکین کریں</div>`):'';
+  const q=r.code?`<div class="slipqr" ${single?'id="rcQr"':'data-code="'+esc(r.code)+'"'} style="left:${en?6.48:8.2}%;top:70.2%;width:14.5%"></div>`+
+    (en?`<div class="lb" style="left:22.4%;top:71.0%;font-size:2.0cqw;line-height:1.35">Code: <b style="font-size:2.6cqw;color:#14213d">${esc(r.code)}</b><br>Scan to verify</div>`
+       :`<div class="qrt" style="left:24.2%;top:71.0%;width:18%;font-size:2.1cqw;line-height:1.4">کوڈ: <b style="font-family:'Work Sans',sans-serif">${esc(r.code)}</b><br>اسکین کریں</div>`):'';
   if(en){
     return `<div class="slip sl-en">${FRM}<div class="sc">${WMK}`+
       `<div class="lb" style="left:6.477%;top:41.3%">Receipt No.</div><div class="lb" style="left:63.73%;top:41.3%">Date</div>`+
@@ -890,20 +915,20 @@ function slipHTML(r,single){
       `<div class="f nm" style="left:6.477%;top:54.7%;width:87.05%;height:4.4%">${esc(nameForSlip(r))}</div>`+
       `<div class="f ds" style="left:6.477%;top:64.8%;width:50.5%;height:4.6%;font-size:2.4cqw;color:#14213d">${esc(desc)}</div>`+
       `<div class="f num" style="left:63.73%;top:64.8%;width:29.79%;height:4.6%">${amt}</div>`+
-      `${NOTE}<div class="ft" style="left:6%;top:81.8%;width:88%;height:8.4%"><div>Chairman: Omar Hasaan Chughtai &nbsp;·&nbsp; 0300-6434609, 0322-5600912</div><div style="font-weight:500;">Chughtai Road, Zahid Colony, Small Industrial Estate NO.1, Gujranwala</div></div>`+q+dm+`</div></div>`;
+      `${NOTE}<div class="ft" style="left:22%;top:81.2%;width:72%;height:8.4%"><div>Chairman: Omar Hasaan Chughtai &nbsp;·&nbsp; 0300-6434609, 0322-5600912</div><div style="font-weight:500;">Chughtai Road, Zahid Colony, Small Industrial Estate NO.1, Gujranwala</div></div>`+q+dm+`</div></div>`;
   }
-  return `<div class="slip">${FRM}<div class="sc">${WMK}<div class="f num ser" style="left:64.832%;top:40.665%;width:15.091%;height:7.856%">${esc(r.no)}</div><div class="f num" style="left:8.484%;top:40.665%;width:28.951%;height:7.856%">${esc(dt)}</div><div class="f nm" style="left:8.808%;top:51.294%;width:67.487%;height:7.856%">${esc(nameForSlip(r))}</div><div class="f num" style="left:8.808%;top:61.922%;width:74.870%;height:7.579%">${amt}</div><div class="f ds" style="left:8.808%;top:63.771%;width:40.155%;height:5.730%">${esc(desc)}</div>${NOTE}<div class="ft" style="left:6%;top:81.8%;width:88%;height:8.4%;direction:rtl;font-family:'Noto Nastaliq Urdu','Amiri',serif;font-size:2.0cqw;line-height:1.95"><div>چیئرمین : عمر حسان چغتائی &nbsp;|&nbsp; <span dir="ltr" style="font-family:'Work Sans',sans-serif;font-size:2.15cqw">0300-6434609, 0322-5600912</span></div><div style="font-weight:500;">چغتائی روڈ، زاہد کالونی، سمال انڈسٹریل اسٹیٹ نمبر 1، گوجرانوالہ</div></div>${q}${dm}</div></div>`;
+  return `<div class="slip">${FRM}<div class="sc">${WMK}<div class="f num ser" style="left:64.832%;top:40.665%;width:15.091%;height:7.856%">${esc(r.no)}</div><div class="f num" style="left:8.484%;top:40.665%;width:28.951%;height:7.856%">${esc(dt)}</div><div class="f nm" style="left:8.808%;top:51.294%;width:67.487%;height:7.856%">${esc(nameForSlip(r))}</div><div class="f num" style="left:8.808%;top:61.922%;width:74.870%;height:7.579%">${amt}</div><div class="f ds" style="left:8.808%;top:63.771%;width:40.155%;height:5.730%">${esc(desc)}</div>${NOTE}<div class="ft" style="left:22%;top:81.2%;width:72%;height:8.4%;direction:rtl;font-family:'Noto Nastaliq Urdu','Amiri',serif;font-size:2.0cqw;line-height:1.95"><div>چیئرمین : عمر حسان چغتائی &nbsp;|&nbsp; <span dir="ltr" style="font-family:'Work Sans',sans-serif;font-size:2.15cqw">0300-6434609, 0322-5600912</span></div><div style="font-weight:500;">چغتائی روڈ، زاہد کالونی، سمال انڈسٹریل اسٹیٹ نمبر 1، گوجرانوالہ</div></div>${q}${dm}</div></div>`;
 }
 function miniRaseed(r){ return `<div class="slipcell">${slipHTML(r,false)}</div>`; }
 function renderSheet(){
   const list=receiptSheet||[]; let pages='';
   for(let i=0;i<list.length;i+=4) pages+=`<div class="mini-sheet">${list.slice(i,i+4).map(miniRaseed).join('')}</div>`;
   return `<h2 class="page-title noprint">Print 4 per page</h2>
-  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn secondary small" id="shLang">${slipLang==='ur'?'Print in English':'اردو میں پرنٹ'}</button><button class="btn small" id="shPrint">Print</button><button class="btn small" id="shDl" style="background:var(--gold,#b8892b);">⬇ Download file</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div><div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>${pages}`;
+  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn secondary small" id="shLang">${slipLang==='ur'?'Print in English':'اردو میں پرنٹ'}</button><button class="btn small" id="shPrint">Print</button><button class="btn small" id="shDl" style="background:var(--gold,#b8892b);">⬇ Download PDF</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div><div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>${pages}`;
 }
 function drawSheetQR(){
   if(!receiptSheet||!window.QRCode) return;
-  document.querySelectorAll('.slipqr[data-code]').forEach(b=>{ b.innerHTML=''; new QRCode(b,{text:checkLink(b.dataset.code),width:160,height:160,colorDark:'#0E332C',colorLight:'#ffffff'}); });
+  document.querySelectorAll('.slipqr[data-code]').forEach(b=>{ b.innerHTML=''; new QRCode(b,{text:checkLink(b.dataset.code),width:320,height:320,correctLevel:(QRCode.CorrectLevel||{}).M,colorDark:'#000000',colorLight:'#ffffff'}); });
 }
 function renderListInner(){
   const list=filteredReceipts();
@@ -998,7 +1023,7 @@ function renderReceiptPrint(r){
     ${r.donorId&&can('raseed_issue')?`<button class="btn secondary small" id="rcNameUr" title="Edit Urdu name">✎ ${esc(r.nameUr||romanToUrdu(r.name))}</button>`:''}
     ${(!r.counted&&!r.cancelled&&(can('wasooli_mark')||can('add_entry')))?`<button class="btn secondary small" id="rcCount">Mark as received</button>`:''}
     ${r.counted?'<span class="chip ok">Received</span>':'<span class="chip bad">Not received yet</span>'}
-    <button class="btn small" id="rcDl" style="background:var(--gold,#b8892b);">⬇ Download file</button> <button class="btn small" id="rcPrint">${(printCounts[r.id]||0)>0?'Print again 🔒':'Print'}</button>${(printCounts[r.id]||0)>0?`<span class="chip">Printed ×${printCounts[r.id]}</span>`:''}
+    <button class="btn small" id="rcDl" style="background:var(--gold,#b8892b);">⬇ Download PDF</button> <button class="btn small" id="rcPrint">${(printCounts[r.id]||0)>0?'Print again 🔒':'Print'}</button>${(printCounts[r.id]||0)>0?`<span class="chip">Printed ×${printCounts[r.id]}</span>`:''}
     ${has?`<button class="btn secondary small" id="rcCopy" data-link="${esc(checkLink(r.code))}">Copy donor link</button>`:''}
     ${has&&wa?`<a class="btn secondary small walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}
   </div>
@@ -1010,7 +1035,7 @@ function drawReceiptQR(){
   if(!receiptShown || !receiptShown.code || !window.QRCode) return;
   const box=el('rcQr'); if(!box) return;
   box.innerHTML='';
-  new QRCode(box,{text:checkLink(receiptShown.code), width:160, height:160, colorDark:'#0E332C', colorLight:'#ffffff'});
+  new QRCode(box,{text:checkLink(receiptShown.code), width:320, height:320, correctLevel:(QRCode.CorrectLevel||{}).M, colorDark:'#000000', colorLight:'#ffffff'});
 }
 
 async function copyText(text){
