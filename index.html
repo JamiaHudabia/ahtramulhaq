@@ -771,6 +771,7 @@ function donorMonthStatus(d){
   const due=monthRange(paid[0], lastM).filter(m=>!d.months.has(m));
   return {paid,due};
 }
+function monthReceipts(m){ return receipts.filter(r=>!r.cancelled&&(r.forMonth===m||(r.covers||[]).includes(m)||(!r.forMonth&&String(r.date).slice(0,7)===m))).slice().sort((a,b)=>Number(a.no)-Number(b.no)); }
 function filteredReceipts(){
   const q=raseedSearch.trim().toLowerCase();
   return receipts.filter(r=>{
@@ -886,7 +887,7 @@ function renderListInner(){
   const liveList=list.filter(r=>!r.cancelled&&r.counted), total=liveList.reduce((s,r)=>s+r.amount,0);
   const months=[...new Set(receipts.map(r=>r.forMonth||r.date.slice(0,7)))].sort().reverse();
   return `<div class="card">
-    <h3>All Receipts <button class="btn secondary small" id="rcCsv">Download Word</button> <button class="btn small" id="rcSheetBtn">Print 4 per page</button></h3>
+    <h3>All Receipts <button class="btn secondary small" id="rcCsv">Download Word</button> <button class="btn small" id="rcSheetBtn">Print 4 per page</button> <button class="btn small" id="rcMonthBtn" style="background:var(--gold,#b8892b);">🖨 Print all this month (${monthReceipts(raseedMonth||todayPK().slice(0,7)).length})</button></h3>
     <div class="grid2" style="margin-bottom:6px;">
       <div><input id="raseedSearch" placeholder="Search name, receipt no, code, mobile…" value="${esc(raseedSearch)}"></div>
       <div><select id="raseedMonth"><option value="">All months</option>${months.map(m=>`<option value="${esc(m)}" ${raseedMonth===m?'selected':''}>${esc(fmtMonth(m))}</option>`).join('')}</select></div>
@@ -1003,6 +1004,7 @@ function wireCat(prefix){
 function bindRowButtons(){
   const sa=el('rcSelAll'); if(sa) sa.onchange=()=>{ document.querySelectorAll('.rcSelBox').forEach(c=>{ c.checked=sa.checked; if(sa.checked) rcSel.add(c.dataset.id); else rcSel.delete(c.dataset.id); }); };
   document.querySelectorAll('.rcSelBox').forEach(c=> c.onchange=()=>{ if(c.checked) rcSel.add(c.dataset.id); else rcSel.delete(c.dataset.id); });
+  const mb=el('rcMonthBtn'); if(mb) mb.onclick=()=>{ const l=monthReceipts(raseedMonth||todayPK().slice(0,7)); if(!l.length){ toast('No receipts for this month.','err'); return; } receiptSheet=l; render(); window.scrollTo(0,0); };
   const sb2=el('rcSheetBtn'); if(sb2) sb2.onclick=()=>{ const shown=filteredReceipts().filter(r=>!r.cancelled); const pick=shown.filter(r=>rcSel.has(r.id)); receiptSheet=(pick.length?pick:shown).slice().sort((a,b)=>Number(a.no)-Number(b.no)); if(!receiptSheet.length){ receiptSheet=null; return; } render(); window.scrollTo(0,0); };
   document.querySelectorAll('.rcView').forEach(b=> b.onclick=()=>{ receiptShown = receipts.find(r=>r.id===b.dataset.id)||null; render(); });
   document.querySelectorAll('.rcEdit').forEach(b=> b.onclick=()=>{ receiptEditId=b.dataset.id; render(); const c=el('editCard'); if(c&&c.scrollIntoView) c.scrollIntoView({behavior:'smooth',block:'start'}); });
