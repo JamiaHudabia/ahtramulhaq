@@ -808,7 +808,10 @@ function renderRaseed(){
 
 function renderIssueForm(){
   const donors=donorsSummary();
-  return `<div class="card"><h3>New Raseed</h3>
+  return `<div class="card"><h3>${lang==='ur'?'اس مہینے کی تمام رسیدیں':'This month for all donors'}</h3>
+  <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">${lang==='ur'?'تمام ماہانہ ڈونرز کی اس مہینے کی رسید ایک بٹن سے بن جائے گی اور "All Receipts" میں آ جائے گی۔ جن کی بن چکی ہے ان کی دوبارہ نہیں بنے گی۔':'Makes this month\'s raseed for every monthly donor in one tap. They appear in All Receipts, ready to print. Donors who already have one are skipped.'}</p>
+  <button class="btn" id="mkAllRaseed" type="button">🧾 ${lang==='ur'?'تمام ڈونرز کی اس مہینے کی رسید بنائیں':'Make raseed for all donors for this month'} (${fmtMonth(todayPK().slice(0,7))})</button></div>
+  <div class="card"><h3>New Raseed</h3>
   <form id="issueForm" novalidate>
     <label>Existing donor (optional)</label>
     <select name="donorId" id="issDonor"><option value="">— New donor —</option>${donors.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}${d.contact?' · '+esc(d.contact):''}</option>`).join('')}</select>
@@ -1412,6 +1415,7 @@ function bindWasooliEvents(){
   const L=WL();
   document.querySelectorAll('[data-wv]').forEach(b=> b.onclick=()=>{ wView=b.dataset.wv; wEditId=null; wBulkResult=null; render(); });
   const pall=el('wbPrintAll'); if(pall) pall.onclick=printAllMonthly;
+  const mkA=el('mkAllRaseed'); if(mkA) mkA.onclick=makeAllRaseeds;
   const pv=el('wmPrev'), nx=el('wmNext');
   if(pv) pv.onclick=()=>{ wMonth=shiftMonth(wMonth,-1); wBoardKey=null; render(); };
   if(nx) nx.onclick=()=>{ if(wMonth<curMonthPK()){ wMonth=shiftMonth(wMonth,1); wBoardKey=null; render(); } };
@@ -1768,6 +1772,27 @@ async function saveDonation(mode){
 }
 function bindDonationEvents(){ document.querySelectorAll('#donForm [data-dm]').forEach(b=> b.onclick=()=>saveDonation(b.dataset.dm)); }
 let paBusy=false;
+async function makeAllRaseeds(){
+  if(paBusy) return; paBusy=true; const ur=lang==='ur', month=todayPK().slice(0,7);
+  const setTxt=t=>{ const b=el('mkAllRaseed'); if(b) b.textContent=t; };
+  const label='🧾 '+(ur?'تمام ڈونرز کی اس مہینے کی رسید بنائیں':'Make raseed for all donors for this month')+' ('+fmtMonth(month)+')';
+  try{
+    setTxt(ur?'تیار ہو رہا ہے…':'Preparing…');
+    const {data,error}=await sb.rpc('get_monthly_board',{p_username:financeUser,p_password:financePass,p_month:month}); if(error) throw error;
+    const rows=(data||[]).filter(r=>r.active!==false).map(r=>({id:r.donor_id,name:r.name,contact:r.contact||'',amount:Number(r.monthly_amount)}));
+    if(!rows.length){ toast(ur?'کوئی ماہانہ ڈونر نہیں۔':'No monthly donors.','err'); paBusy=false; setTxt(label); return; }
+    await loadFinanceData();
+    const has=d=>receipts.some(x=>x.donorId===d.id&&!x.cancelled&&x.category==='Monthly Chanda'&&(x.forMonth===month||(x.covers||[]).includes(month)));
+    const need=rows.filter(d=>!has(d)); let made=0,i=0;
+    for(const d of need){ i++; setTxt((ur?'رسیدیں بن رہی ہیں ':'Creating ')+i+'/'+need.length);
+      try{ const r=await sb.rpc('issue_receipt_v2',{p_username:financeUser,p_password:financePass,p_donor_id:d.id,p_name:d.name,p_contact:d.contact,p_category:'Monthly Chanda',p_amount:d.amount,p_date:todayPK(),p_for_month:month,p_note:''}); if(r.error) throw r.error;
+        const row=Array.isArray(r.data)?r.data[0]:r.data; try{ await sb.rpc('fin_set_covers',{p_username:financeUser,p_password:financePass,p_id:row.finance_id}); }catch(_e){} made++;
+      }catch(e){ /* skip, continue */ } }
+    await loadFinanceData(); raseedMonth=month; raseedSearch=''; raseedView='list'; render(); renderNav(); window.scrollTo(0,0);
+    toast(ur?`${made} نئی رسیدیں بنیں، ${rows.length-need.length} پہلے سے موجود تھیں۔${need.length-made?' '+(need.length-made)+' نہیں بن سکیں۔':''}`:`${made} new raseeds made, ${rows.length-need.length} already existed.${need.length-made?' '+(need.length-made)+' failed.':''}`, made||!need.length?'ok':'err');
+  }catch(e){ toast(ur?'تیار نہیں ہو سکا۔ دوبارہ کوشش کریں۔':'Could not prepare. Try again.','err'); }
+  paBusy=false; setTxt(label);
+}
 async function printAllMonthly(){
   if(paBusy) return; paBusy=true; const btn=el('wbPrintAll'); const month=wMonth, ur=lang==='ur';
   const setTxt=t=>{ const b=el('wbPrintAll'); if(b) b.textContent=t; };
