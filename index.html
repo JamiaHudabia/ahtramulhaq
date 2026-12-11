@@ -458,6 +458,7 @@ async function loadFinanceData(){
     const pen=(data||[]).filter(r=>!r.received);
     bq={loaded:true, amt:pen.reduce((x,r)=>x+Number(r.monthly_amount||0)*(Number(r.due_n)||1),0), n:pen.length};
   }catch(e){ /* baqaya line is optional */ }
+  await loadBillCounts();   // "N bill" / "no bill" next to each expense
 }
 function baqayaHTML(){
   if(!bq.loaded) return '';
@@ -549,6 +550,7 @@ function renderDashboard(){
         <div><label>${T.date}</label><input name="date" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
       </div>
       <label>${T.note}</label><input name="note">
+      ${billBoxHTML('fin',false)}
       <div id="finFormErr" style="color:var(--bad);font-size:12.5px;margin-top:6px;"></div>
       <button class="btn" type="submit">${T.addEntry}</button>
     </form>
@@ -562,9 +564,9 @@ function renderDashboard(){
   </div>
   <div class="card">
     <h3>${T.ledger} <button class="btn secondary small" id="csvBtn">${T.exportCsv}</button></h3>
-    ${finance.length? `<table><tr><th>${T.date}</th><th>${T.type}</th><th>${T.category}</th><th>${T.amount}</th><th>${T.note}</th><th>${T.receiptNo}</th><th></th></tr>${finance.slice().reverse().map(f=>{
+    ${finance.length? `<table><tr><th>${T.date}</th><th>${T.type}</th><th>${T.category}</th><th>${T.amount}</th><th>${T.note}</th><th>${T.receiptNo}</th><th>${C2('Bill','بل')}</th><th></th></tr>${finance.slice().reverse().map(f=>{
       const idx=finance.indexOf(f);
-      return `<tr><td>${esc(f.date)}</td><td><span class="pill ${esc(f.type)}">${f.type==='income'?T.income:T.expense}</span></td><td>${esc(f.category)}</td><td>Rs ${Number(f.amount).toLocaleString()}</td><td>${esc(f.note||'')}</td><td>${f.receiptNo?'#'+esc(f.receiptNo):'—'}</td>
+      return `<tr><td>${esc(f.date)}</td><td><span class="pill ${esc(f.type)}">${f.type==='income'?T.income:T.expense}</span></td><td>${esc(f.category)}</td><td>Rs ${Number(f.amount).toLocaleString()}</td><td>${esc(f.note||'')}</td><td>${f.receiptNo?'#'+esc(f.receiptNo):'—'}</td><td>${billCellHTML(f)}</td>
       <td class="row-actions">${can('delete_entry')?`<button data-i="${idx}" class="delFin">${T.delete}</button>`:''}</td></tr>`;
     }).join('')}</table>` : `<div class="empty">${T.noEntries}</div>`}
   </div>`;
@@ -573,7 +575,7 @@ function renderDashboard(){
 function renderRoznamchaTable(entries){
   if(!entries.length) return `<div class="empty">${T.noEntries}</div>`;
   return `<table><tr><th>${T.date}</th><th>${T.details}</th><th>${T.pageNo}</th><th>${T.amount}</th></tr>
-    ${entries.map((f,i)=>`<tr><td>${esc(f.date)}</td><td>${esc(f.category)}${f.note?' · '+esc(f.note):''}</td><td>${i+1}</td><td>Rs ${Number(f.amount).toLocaleString()}</td></tr>`).join('')}
+    ${entries.map((f,i)=>`<tr><td>${esc(f.date)}</td><td>${esc(f.category)}${f.note?' · '+esc(f.note):''}${f.type==='expense'&&billCellHTML(f)!=='—'?' · '+billCellHTML(f):''}</td><td>${i+1}</td><td>Rs ${Number(f.amount).toLocaleString()}</td></tr>`).join('')}
   </table>`;
 }
 
@@ -596,6 +598,7 @@ function renderRoznamcha(){
         <div><label>${T.amount}</label><input name="amount" type="number" min="0"></div>
       </div>
       <label>${T.details}</label><input name="details" placeholder="${T.detailsPlaceholder}">
+      ${type==='expense'?billBoxHTML('rozn',true):''}
       <div id="roznFormErr" style="color:var(--bad);font-size:12.5px;margin-top:6px;"></div>
       <button class="btn" type="submit">${T.addEntry}</button>
     </form>
@@ -1633,6 +1636,9 @@ function bindEvents(){
 
   const finForm = el('finForm');
   bindDonationEvents();
+  bindBillBox('fin'); bindBillBox('rozn');
+  { const ts=finForm&&finForm.elements['type']; if(ts){ const sync=()=>{ const b=el('finBillBox'); if(b) b.style.display=ts.value==='expense'?'block':'none'; }; ts.addEventListener('change',sync); sync(); } }
+  document.querySelectorAll('.billOpen').forEach(a=> a.onclick = ev=>{ ev.preventDefault(); openBills(a.dataset.id); });
   const categorySelect = el('categorySelect');
   if(categorySelect) categorySelect.onchange = ()=>{ el('categoryOther').style.display = categorySelect.value==='__other' ? 'block' : 'none'; };
   if(finForm) finForm.onsubmit = async e=>{
@@ -1641,12 +1647,17 @@ function bindEvents(){
     const amount=f.get('amount'), date=f.get('date');
     if(!amount || Number(amount)<=0 || !date){ el('finFormErr').textContent = T.fillRequired; return; }
     const cat = f.get('categorySelect')==='__other' ? f.get('categoryOther').trim() : f.get('categorySelect');
+    const isExp = f.get('type')==='expense'; let noBill=false;
+    if(isExp && !billDraft.fin.length){ const ch=await askNoBill(); if(ch==='attach') return; noBill=true; }   // ask for the bill first
+    if(billSaving) return; billSaving=true;
     try{
       const {data, error} = await sb.rpc('add_finance_entry', {p_username:financeUser, p_password:financePass, p_type:f.get('type'), p_category:cat||'Other', p_amount:Number(amount), p_date:date, p_note:f.get('note')});
       if(error) throw error;
       finance.push({id:data.id, type:data.type, category:data.category, amount:data.amount, date:data.date, note:data.note, receiptNo:data.receipt_no});
+      if(isExp) await afterExpenseSaved(data.id,'fin',noBill);
       render();
     }catch(e){ showDebugError(e.message || String(e)); }
+    billSaving=false;
   };
   document.querySelectorAll('.delFin').forEach(b=> b.onclick = async ()=>{
     const idx = Number(b.dataset.i); const rec = finance[idx];
@@ -1668,10 +1679,14 @@ function bindEvents(){
     const f = new FormData(roznForm);
     const amount = f.get('amount'), date = f.get('date'), details = f.get('details').trim();
     if(!amount || Number(amount)<=0 || !date || !details){ el('roznFormErr').textContent = T.fillRequired; return; }
+    const isExp = roznamchaType==='expense'; let noBill=false;
+    if(isExp && !billDraft.rozn.length){ const ch=await askNoBill(); if(ch==='attach') return; noBill=true; }   // ask for the bill first
+    if(billSaving) return; billSaving=true;
     try{
       const {data, error} = await sb.rpc('add_finance_entry', {p_username:financeUser, p_password:financePass, p_type:roznamchaType, p_category:details, p_amount:Number(amount), p_date:date, p_note:null});
       if(error) throw error;
       finance.push({id:data.id, type:data.type, category:data.category, amount:data.amount, date:data.date, note:data.note, receiptNo:data.receipt_no});
+      if(isExp) await afterExpenseSaved(data.id,'rozn',noBill);
       render();
       const income = finance.filter(x=>x.type==='income').reduce((s,x)=>s+Number(x.amount),0);
       const expense = finance.filter(x=>x.type==='expense').reduce((s,x)=>s+Number(x.amount),0);
@@ -1684,6 +1699,7 @@ function bindEvents(){
         </div>`;
       }
     }catch(e){ showDebugError(e.message || String(e)); }
+    billSaving=false;
   };
 
   const roznPrintBtn = el('roznPrintBtn');
@@ -1707,6 +1723,139 @@ function bindEvents(){
 }
 
 el('finLogoutBtn').onclick = ()=>{ { const lu=financeUser, lp=financePass; const bye=()=>{ try{ mfaBye(lu,lp); }catch(e){} }; try{ Promise.race([sb.rpc('fin_log_event',{p_username:lu,p_password:lp,p_kind:'logout'}),new Promise(r=>setTimeout(r,2500))]).then(bye,bye); }catch(e){ bye(); } } stopActPoll(); { const bb=el('finBellBtn'); if(bb) bb.style.display='none'; } finRole='finance'; finSuper=false; colCreds=null; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
+
+/* ===== bill photos for expenses =====
+   Photos are shrunk in the browser (about 300 KB each) and kept in a PRIVATE storage bucket. Every request carries the
+   login; the server checks add_entry (attach) / view_finance (see) / delete_entry (remove). Nothing is public. */
+let billCounts={}, billDraft={fin:[],rozn:[],view:[]}, billSaving=false;
+const BILL_MAX=8;
+function billPost(body){ return fetch(SUPABASE_URL+'/functions/v1/fin-bill',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({u:financeUser,p:financePass},body))}); }
+async function billErr(r){
+  let m=''; try{ m=(await r.json()).error||''; }catch(e){}
+  if(/unauthorized|forbidden/.test(m)) return C2('This account may not attach or view bills.','اس اکاؤنٹ کو بل لگانے یا دیکھنے کی اجازت نہیں۔');
+  if(m==='too_many') return C2('No more than '+BILL_MAX+' bills per expense.','ایک خرچ پر '+BILL_MAX+' سے زیادہ بل نہیں لگ سکتے۔');
+  if(m==='bad_image'||m==='too_big') return C2('The photo is not valid or too large.','تصویر درست نہیں یا بہت بڑی ہے۔');
+  return C2('Bill server problem ('+r.status+').','بل سرور میں مسئلہ ('+r.status+')۔');
+}
+async function loadBillCounts(){
+  if(!(can('view_finance')||can('add_entry'))) return;
+  try{ const {data,error}=await sb.rpc('fin_bill_counts',{p_username:financeUser,p_password:financePass}); if(error) throw error; billCounts={}; (data||[]).forEach(x=>{ billCounts[x.finance_id]={n:x.n,no:x.no_bill}; }); }
+  catch(e){ billCounts={}; }
+}
+async function billCompress(file){
+  let bmp; try{ bmp=await createImageBitmap(file,{imageOrientation:'from-image'}); }catch(e){ bmp=await createImageBitmap(file); }
+  const MAXS=1600, sc=Math.min(1,MAXS/Math.max(bmp.width,bmp.height)), w=Math.max(1,Math.round(bmp.width*sc)), h=Math.max(1,Math.round(bmp.height*sc));
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.drawImage(bmp,0,0,w,h); if(bmp.close) bmp.close();
+  let q=.8, blob;
+  for(;;){ blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q)); if(!blob) throw new Error('jpeg'); if(blob.size<=450000||q<=.46) break; q-=.08; }
+  return blob;
+}
+function blobB64(blob){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(',')[1]); fr.onerror=()=>rej(fr.error); fr.readAsDataURL(blob); }); }
+function billBoxHTML(key,show){
+  return `<div id="${key}BillBox" style="${show?'':'display:none;'}margin-top:10px;">
+    <label>${C2('Bill photo(s)','بل کی تصویر')}</label>
+    <input type="file" id="${key}BillIn" accept="image/*" multiple>
+    <div class="hint">${C2('Choose one or more photos, or take them with the camera. They are shrunk automatically.','ایک یا زیادہ تصویریں چنیں، یا کیمرے سے لیں۔ تصویر خود چھوٹی ہو جاتی ہے۔')}</div>
+    <div id="${key}BillPrev" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"></div>
+  </div>`;
+}
+function paintDraft(key){
+  const box=el(key+'BillPrev'); if(!box) return;
+  box.innerHTML=billDraft[key].map((d,i)=>`<div style="position:relative;"><img src="${d.url}" alt="" style="width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line);"><button type="button" class="billRm" data-k="${key}" data-i="${i}" style="position:absolute;top:2px;right:2px;border:0;border-radius:50%;width:22px;height:22px;background:rgba(0,0,0,.7);color:#fff;cursor:pointer;line-height:1;">✕</button></div>`).join('')
+    +(billDraft[key].length?`<div class="hint" style="align-self:center;">${billDraft[key].length} ${C2('bill(s)','بل')} · ${Math.round(billDraft[key].reduce((s,d)=>s+d.blob.size,0)/1024)} KB</div>`:'');
+  box.querySelectorAll('.billRm').forEach(b=> b.onclick=()=>{ const d=billDraft[b.dataset.k].splice(Number(b.dataset.i),1)[0]; if(d) URL.revokeObjectURL(d.url); paintDraft(b.dataset.k); });
+}
+function bindBillBox(key){
+  const inp=el(key+'BillIn'); if(!inp) return;
+  paintDraft(key);
+  inp.onchange=async()=>{
+    const files=[...inp.files]; inp.value='';
+    for(const f of files){
+      if(billDraft[key].length>=BILL_MAX){ toast(C2('Up to '+BILL_MAX+' bills per expense.','ایک خرچ پر '+BILL_MAX+' تک بل لگ سکتے ہیں۔'),'err'); break; }
+      try{ const blob=await billCompress(f); billDraft[key].push({blob,url:URL.createObjectURL(blob)}); }
+      catch(e){ toast(C2('Could not open this photo.','یہ تصویر نہیں کھل سکی۔'),'err'); }
+    }
+    paintDraft(key);
+  };
+}
+function clearDraft(key){ billDraft[key].forEach(d=>URL.revokeObjectURL(d.url)); billDraft[key]=[]; }
+function billLinkHTML(f){
+  const c=billCounts[f.id];
+  if(c&&c.n) return `<a href="#" class="billOpen" data-id="${esc(f.id)}">📎 ${c.n}</a>`;
+  if(c&&c.no) return `<a href="#" class="billOpen" data-id="${esc(f.id)}" style="color:var(--muted);">${C2('no bill','بل نہیں')}</a>`;
+  if(can('add_entry')) return `<a href="#" class="billOpen" data-id="${esc(f.id)}">+ ${C2('bill','بل')}</a>`;
+  return '—';
+}
+function billCellHTML(f){ return f.type==='expense' ? billLinkHTML(f) : '—'; }
+function askNoBill(){
+  return new Promise(resolve=>{
+    const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:14px';
+    d.innerHTML=`<div class="card" style="max-width:400px;width:100%;margin:0;"><h3 style="margin-top:0;">${C2('No bill attached','بل نہیں لگایا')}</h3><p style="font-size:13.5px;color:var(--muted);">${C2('It is better to attach a photo of the bill so the accounts stay clear. If you have the bill press "Attach bill", otherwise "No bill".','خرچ کے ساتھ بل کی تصویر لگانا بہتر ہے تاکہ حساب صاف رہے۔ بل ہے تو "بل لگائیں" دبائیں، ورنہ "بل نہیں ہے"۔')}</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;"><button class="btn" id="nbA" style="margin:0;">${C2('Attach bill','بل لگائیں')}</button><button class="btn secondary" id="nbN" style="margin:0;">${C2('No bill','بل نہیں ہے')}</button></div></div>`;
+    document.body.appendChild(d);
+    d.querySelector('#nbA').onclick=()=>{ d.remove(); resolve('attach'); };
+    d.querySelector('#nbN').onclick=()=>{ d.remove(); resolve('none'); };
+    d.onclick=e=>{ if(e.target===d){ d.remove(); resolve('attach'); } };
+  });
+}
+/* after the expense row exists: upload its photos, or record "no bill" */
+async function afterExpenseSaved(fid,key,noBill){
+  const list=billDraft[key].slice(); let failed=0,last='';
+  if(list.length){
+    toast(C2('Uploading bills…','بل اپ لوڈ ہو رہے ہیں…'));
+    for(const d of list){
+      try{ const r=await billPost({mode:'put',fid,img:await blobB64(d.blob)}); if(!r.ok){ failed++; last=await billErr(r); } }
+      catch(e){ failed++; last=String((e&&e.message)||e); }
+    }
+    if(failed) toast(C2('Saved, but '+failed+' bill(s) did not upload ('+last+'). Press "+ bill" on the entry to try again.','محفوظ ہو گیا مگر '+failed+' بل اپ لوڈ نہیں ہوئے ('+last+')۔ انٹری پر "+ بل" دبا کر دوبارہ کوشش کریں۔'),'err');
+  } else if(noBill){
+    try{ await sb.rpc('fin_bill_none',{p_username:financeUser,p_password:financePass,p_finance_id:fid}); }catch(e){}
+  }
+  clearDraft(key); await loadBillCounts();
+}
+async function openBills(fid){
+  const rec=finance.find(x=>x.id===fid)||{};
+  const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML=`<div class="card" style="max-width:540px;width:100%;margin:0;max-height:90vh;overflow:auto;"><h3 style="margin-top:0;">${C2('Bill','بل')} — ${esc(rec.category||'')} · Rs ${Number(rec.amount||0).toLocaleString()}</h3><div id="bvList"><div class="hint">…</div></div><div id="bvAdd"></div><div style="margin-top:12px;"><button class="btn secondary small" id="bvX" style="margin:0;">${C2('Close','بند کریں')}</button></div></div>`;
+  document.body.appendChild(d);
+  const urls=[]; let changed=false;
+  const close=()=>{ urls.forEach(u=>URL.revokeObjectURL(u)); clearDraft('view'); d.remove(); if(changed){ loadBillCounts().then(()=>render()); } };
+  d.querySelector('#bvX').onclick=close; d.onclick=e=>{ if(e.target===d) close(); };
+  async function paint(){
+    const L=d.querySelector('#bvList'); let rows=[];
+    if(can('view_finance')){
+      try{ const {data,error}=await sb.rpc('fin_bill_list',{p_username:financeUser,p_password:financePass,p_finance_id:fid}); if(error) throw error; rows=data||[]; }
+      catch(e){ L.innerHTML='<div style="color:var(--bad)">'+esc(e.message||String(e))+'</div>'; return; }
+    }
+    if(!rows.length){ L.innerHTML=`<div class="empty">${C2('No bill on this expense yet.','اس خرچ پر ابھی کوئی بل نہیں۔')}</div>`+((billCounts[fid]&&billCounts[fid].no)?`<div class="hint">${C2('"No bill" was chosen when it was saved.','محفوظ کرتے وقت "بل نہیں ہے" چنا گیا تھا۔')}</div>`:''); }
+    else {
+      L.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap;">'+rows.map(r=>`<div style="width:112px;"><a href="#" class="bvImg" data-id="${esc(r.id)}"><div class="bvPh" data-id="${esc(r.id)}" style="width:112px;height:112px;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);">…</div></a>${can('delete_entry')?`<button type="button" class="btn secondary small bvDel" data-id="${esc(r.id)}" style="margin:4px 0 0;width:100%;">${C2('Remove','ہٹائیں')}</button>`:''}</div>`).join('')+'</div>';
+      rows.forEach(async r=>{
+        try{ const resp=await billPost({mode:'get',bill:r.id}); if(!resp.ok) throw 0; const url=URL.createObjectURL(await resp.blob()); urls.push(url);
+          const ph=L.querySelector('.bvPh[data-id="'+r.id+'"]'); if(ph){ ph.outerHTML='<img src="'+url+'" alt="" style="width:112px;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--line);">'; const a=L.querySelector('.bvImg[data-id="'+r.id+'"]'); if(a) a.onclick=ev=>{ ev.preventDefault(); window.open(url,'_blank'); }; }
+        }catch(e){ const ph=L.querySelector('.bvPh[data-id="'+r.id+'"]'); if(ph) ph.textContent='!'; }
+      });
+      L.querySelectorAll('.bvImg').forEach(a=> a.onclick=ev=>ev.preventDefault());
+      L.querySelectorAll('.bvDel').forEach(b=> b.onclick=async()=>{
+        if(!confirm(C2('Remove this bill for good?','یہ بل ہمیشہ کے لیے ہٹا دیں؟'))) return;
+        const resp=await billPost({mode:'del',bill:b.dataset.id}); if(!resp.ok){ toast(await billErr(resp),'err'); return; }
+        changed=true; paint();
+      });
+    }
+    const A=d.querySelector('#bvAdd');
+    if(can('add_entry') && rows.length<BILL_MAX){
+      A.innerHTML=`<hr style="margin:14px 0;border:0;border-top:1px solid var(--line);">`+billBoxHTML('view',true)+`<button class="btn small" id="bvUp" style="margin:8px 0 0;">${C2('Upload','اپ لوڈ کریں')}</button>`;
+      bindBillBox('view');
+      A.querySelector('#bvUp').onclick=async()=>{
+        const list=billDraft.view.slice(); if(!list.length) return;
+        const btn=A.querySelector('#bvUp'); btn.disabled=true; let failed=0,last='';
+        for(const x of list){ try{ const r=await billPost({mode:'put',fid,img:await blobB64(x.blob)}); if(!r.ok){ failed++; last=await billErr(r); } }catch(e){ failed++; last=String((e&&e.message)||e); } }
+        clearDraft('view'); changed=true; if(failed) toast(last,'err'); paint();
+      };
+    } else A.innerHTML='';
+  }
+  paint();
+}
 
 /* ===== activity, bell, push (finance) ===== */
 const FIN_VAPID='BNfTBOawSSkJVxyw9z7yT12vHGMgUFYZ-m-uTUKnGwunuJgPkjgxF-bfml5c-NMMpqFndjjBMi5sVohOTkte9wY';
