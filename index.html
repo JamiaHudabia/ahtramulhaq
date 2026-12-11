@@ -1358,7 +1358,7 @@ function renderCollectors(){
       ${permBoxes(c.perms||{})}
       <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" class="colActive" ${c.active?'checked':''} style="width:auto;margin:0;"> ${C2('Account active (can log in)','اکاؤنٹ فعال (لاگ ان کر سکتا ہے)')}</label>
       <div class="colMsg err"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn small colSave" style="margin:0;">${C2('Save','محفوظ کریں')}</button><button class="btn secondary small colPass" style="margin:0;">${C2('Reset password','پاس ورڈ بدلیں')}</button></div></div>`).join(''):`<div class="empty">${colLoading?C2('Loading…','لوڈ ہو رہا ہے…'):C2('No collectors yet.','ابھی کوئی کلیکٹر نہیں۔')}</div>`}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn small colSave" style="margin:0;">${C2('Save','محفوظ کریں')}</button><button class="btn secondary small colPass" style="margin:0;">${C2('Reset password','پاس ورڈ بدلیں')}</button><button class="btn danger small colDel" style="margin:0;">${C2('Delete collector','کلیکٹر حذف کریں')}</button></div></div>`).join(''):`<div class="empty">${colLoading?C2('Loading…','لوڈ ہو رہا ہے…'):C2('No collectors yet.','ابھی کوئی کلیکٹر نہیں۔')}</div>`}
   </div>`;
 }
 function readPerms(root){ const o={}; root.querySelectorAll('input[data-k]').forEach(c=>{ o[c.dataset.k]=c.checked; }); return o; }
@@ -1374,6 +1374,10 @@ function bindCollectorEvents(){
   document.querySelectorAll('.colPass').forEach(b=> b.onclick=async()=>{ const it=b.closest('.colItem'), msg=it.querySelector('.colMsg'); msg.textContent='';
     const np=prompt(C2('New password for this collector (min 8 characters):','اس کلیکٹر کا نیا پاس ورڈ (کم از کم 8 حروف):')); if(!np) return;
     try{ const {error}=await sb.rpc('fin_reset_collector_password',{p_username:financeUser,p_password:financePass,p_target:it.dataset.u,p_new_password:np}); if(error) throw error; wToast(C2('Password changed.','پاس ورڈ بدل گیا۔')); if(colCreds){ colCreds[it.dataset.u]=np; render(); } }catch(x){ msg.textContent=colErr(x); } });
+  document.querySelectorAll('.colDel').forEach(b=> b.onclick=async()=>{ const it=b.closest('.colItem'), msg=it.querySelector('.colMsg'); msg.textContent='';
+    const nm=(it.querySelector('.colName').value||it.dataset.u);
+    if(!confirm(C2('Delete collector "'+nm+'" (@'+it.dataset.u+') for good? They will not be able to log in again. Their past work stays in the history. To only stop them, untick "Account active".','کلیکٹر "'+nm+'" (@'+it.dataset.u+') ہمیشہ کے لیے حذف کریں؟ وہ دوبارہ لاگ ان نہیں کر سکے گا۔ اس کا پرانا کام ہسٹری میں رہے گا۔ صرف بند کرنا ہو تو «اکاؤنٹ فعال» کا نشان ہٹا دیں۔'))) return;
+    try{ const {error}=await sb.rpc('fin_delete_collector',{p_username:financeUser,p_password:financePass,p_target:it.dataset.u}); if(error) throw error; wToast(C2('Collector deleted.','کلیکٹر حذف ہو گیا۔')); colList=null; colCreds=null; render(); }catch(x){ msg.textContent=colErr(x); } });
 }
 // ===================== WASOOLI (monthly collection) =====================
 const WL_L={
@@ -2392,5 +2396,23 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
   function maybe(){ clearTimeout(timer); timer = setTimeout(function(){ var k = key(); if (k !== lastKey) { lastKey = k; run(); } }, 70); }
   new MutationObserver(maybe).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('hashchange', maybe); window.addEventListener('load', maybe); maybe();
-})();</script></body>
+})();</script><script>
+/* "Show password" tick under every password box. The server accepts ANY characters (capital letters, symbols, digits), only 8 to 72 long. */
+(function(){
+  function eye(){
+    document.querySelectorAll('input[type=password]:not([data-eye])').forEach(function(i){
+      i.setAttribute('data-eye','1');
+      var l=document.createElement('label'); l.style.cssText='display:flex;gap:6px;align-items:center;font-size:12.5px;margin:4px 0 8px;font-weight:400;cursor:pointer;text-transform:none';
+      var c=document.createElement('input'); c.type='checkbox'; c.style.cssText='width:auto;margin:0';
+      c.onchange=function(){ i.type=c.checked?'text':'password'; i.focus(); };
+      var u=false; try{ u=(typeof lang!=='undefined'&&lang==='ur'); }catch(e){}
+      l.appendChild(c); l.appendChild(document.createTextNode(u?'\u067e\u0627\u0633 \u0648\u0631\u0688 \u062f\u06a9\u06be\u0627\u0626\u06cc\u06ba':'Show password'));
+      i.insertAdjacentElement('afterend', l);
+    });
+  }
+  new MutationObserver(eye).observe(document.body,{childList:true,subtree:true});
+  eye();
+})();
+</script>
+</body>
 </html>
