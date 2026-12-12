@@ -1039,6 +1039,11 @@ function renderDonors(){
       ${st.paid.length ? `<div style="margin-top:8px;"><b style="color:var(--ok);">Months paid (${st.paid.length})</b><div class="chips">${st.paid.map(m=>`<span class="chip ok">${esc(fmtMonth(m))}</span>`).join('')}</div></div>
         <div style="margin-top:12px;"><b style="color:var(--bad);">Months due (${st.due.length})</b><div class="chips">${st.due.length?st.due.map(m=>`<span class="chip bad">${esc(fmtMonth(m))}</span>`).join(''):'<span class="hint">None. All clear.</span>'}</div></div>`
         : '<div class="empty">No monthly chanda receipts for this donor yet.</div>'}
+      ${(()=>{ const oth=receipts.filter(r=>r.donorId===det.id&&!r.cancelled&&r.counted&&r.category!=='Monthly Chanda').slice().sort((a,b)=>a.date<b.date?1:-1);
+        if(!oth.length) return '';
+        const tot=oth.reduce((s,r)=>s+Number(r.amount),0);
+        return `<div style="margin-top:14px;"><b>${C2('Other donations by this donor','اس ڈونر کے دیگر عطیات')} (${oth.length}) · Rs ${tot.toLocaleString()}</b>
+          <div class="tablewrap"><table><tr><th>${C2('Date','تاریخ')}</th><th>${C2('For','کس مد میں')}</th><th>${C2('Amount','رقم')}</th><th>${C2('Receipt','رسید')}</th></tr>${oth.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.category)}${r.note?' · '+esc(r.note):''}</td><td>Rs ${Number(r.amount).toLocaleString()}</td><td>#${esc(r.no)}</td></tr>`).join('')}</table></div></div>`; })()}
     </div>`;
   }
   const tgt=d=>donorDefaults(d);
@@ -1985,7 +1990,9 @@ function renderDonationCard(){
   return `<div class="card" id="donCard"><h3>${C2('Temporary donation (not a monthly donor)','عارضی عطیہ (ماہانہ ڈونر نہیں)')}</h3>
     <p class="hint">${C2('Someone gives a one-time donation? Enter it here. It counts in Dashboard, Totals and Roz Namcha, and you can print the receipt right away. No need to add the person to Donors.','کسی نے ایک بار عطیہ دیا؟ یہیں درج کریں۔ یہ ڈیش بورڈ، کل حساب اور روزنامچے میں شمار ہوگا اور رسید فوراً پرنٹ ہو سکتی ہے۔ ڈونرز میں شامل کرنے کی ضرورت نہیں۔')}</p>
     <form id="donForm" novalidate autocomplete="off">
-      <div class="grid2"><div><label>${C2('Name (optional)','نام (اختیاری)')}</label><input name="name" maxlength="100"></div><div><label>${C2('Mobile (optional)','موبائل (اختیاری)')}</label><input name="contact" inputmode="tel" maxlength="20"></div></div>
+      <div class="grid2"><div style="position:relative;"><label>${C2('Name (optional)','نام (اختیاری)')}</label><input name="name" id="donName" maxlength="100" autocomplete="off" placeholder="${C2('Type a name — our monthly donors will be suggested','نام لکھیں — ہمارے ماہانہ ڈونرز تجویز ہوں گے')}">
+        <div id="donSug" style="display:none;position:absolute;left:0;right:0;z-index:30;background:var(--card,#fff);color:var(--ink,#222);border:1px solid var(--line);border-radius:10px;max-height:230px;overflow:auto;box-shadow:0 10px 28px rgba(0,0,0,.22);"></div>
+        <div id="donLink" class="hint" style="display:none;margin-top:6px;"></div></div><div><label>${C2('Mobile (optional)','موبائل (اختیاری)')}</label><input name="contact" inputmode="tel" maxlength="20"></div></div>
       <div class="grid2"><div><label>${T.amount}</label><input name="amount" type="number" min="1" inputmode="numeric"></div><div><label>${T.date}</label><input name="date" type="date" value="${todayPK()}"></div></div>
       <div class="grid2"><div><label>${T.category}</label><select name="cat"><option value="Donation">${T.catDonation}</option><option value="Zakat">${T.catZakat}</option></select></div><div><label>${T.note}</label><input name="note" maxlength="200"></div></div>
       <div id="donErr" class="err"></div>
@@ -2001,9 +2008,10 @@ async function saveDonation(mode){
   if(!(amount>0)||!date){ err.textContent=T.fillRequired; return; }
   donBusy=true;
   try{
-    const {data,error}=await sb.rpc('fin_add_donation',{p_username:financeUser,p_password:financePass,p_amount:amount,p_date:date,p_name:String(fd.get('name')||''),p_contact:String(fd.get('contact')||''),p_note:String(fd.get('note')||''),p_category:String(fd.get('cat')||'Donation')});
+    const {data,error}=await sb.rpc('fin_add_donation_v2',{p_username:financeUser,p_password:financePass,p_amount:amount,p_date:date,p_name:String(fd.get('name')||''),p_contact:String(fd.get('contact')||''),p_note:String(fd.get('note')||''),p_category:String(fd.get('cat')||'Donation'),p_donor_id:(donDonor&&donDonor.id)||null});
     if(error) throw error;
     const row=Array.isArray(data)?data[0]:data;
+    donDonor=null;
     await loadFinanceData();
     if(mode && can('raseed_view')){
       slipLang=mode; try{ localStorage.setItem('slipLang',mode); }catch(e){}
@@ -2016,7 +2024,34 @@ async function saveDonation(mode){
   }
   donBusy=false;
 }
-function bindDonationEvents(){ document.querySelectorAll('#donForm [data-dm]').forEach(b=> b.onclick=()=>saveDonation(b.dataset.dm)); }
+/* name box of the temporary donation: our monthly donors are suggested; picking one links the donation to that donor
+   (it then shows in the donor's giving). Typing any other name keeps it a plain temporary donation. */
+let donDonor=null;
+function donPaintLink(){
+  const b=el('donLink'); if(!b) return;
+  if(!donDonor){ b.style.display='none'; b.innerHTML=''; return; }
+  b.style.display='block';
+  b.innerHTML='✓ '+C2('Monthly donor linked: ','ماہانہ ڈونر سے جوڑا گیا: ')+'<b>'+esc(donDonor.name)+'</b> — '+C2('this donation will also show in this donor\'s giving.','یہ عطیہ اس ڈونر کی ادائیگیوں میں بھی نظر آئے گا۔')+' <a href="#" id="donUnlink">'+C2('Unlink','الگ کریں')+'</a>';
+  const u=el('donUnlink'); if(u) u.onclick=e=>{ e.preventDefault(); donDonor=null; donPaintLink(); };
+}
+function bindDonationEvents(){
+  document.querySelectorAll('#donForm [data-dm]').forEach(b=> b.onclick=()=>saveDonation(b.dataset.dm));
+  const inp=el('donName'), box=el('donSug'); if(!inp||!box) return;
+  const hide=()=>{ box.style.display='none'; };
+  if(donDonor){ inp.value=donDonor.name; donPaintLink(); }
+  const show=()=>{
+    const q=inp.value.trim().toLowerCase();
+    if(donDonor && inp.value!==donDonor.name){ donDonor=null; donPaintLink(); }
+    if(donDonor||!q){ hide(); return; }
+    const list=(allDonors||[]).filter(d=>[d.name,d.nameUr,d.contact].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,8);
+    if(!list.length){ hide(); return; }
+    box.innerHTML=list.map(d=>`<div class="donPick" data-id="${esc(d.id)}" style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line);"><b>${esc(d.name)}</b> <span class="chip ${d.monthly?'ok':''}" style="font-size:10.5px;">${d.monthly?C2('monthly donor','ماہانہ ڈونر'):C2('donor','ڈونر')}</span><div class="hint" style="margin:0;">${esc(d.nameUr||'')}${d.contact?' · '+esc(d.contact):''}</div></div>`).join('');
+    box.style.display='block';
+    box.querySelectorAll('.donPick').forEach(n=> n.onmousedown=n.ontouchstart=ev=>{ ev.preventDefault(); const d=(allDonors||[]).find(x=>String(x.id)===n.dataset.id); if(!d) return;
+      donDonor={id:d.id,name:d.name}; inp.value=d.name; const c=document.querySelector('#donForm [name=contact]'); if(c&&!c.value) c.value=d.contact||''; hide(); donPaintLink(); });
+  };
+  inp.oninput=show; inp.onfocus=show; inp.onblur=()=>setTimeout(hide,200);
+}
 let paBusy=false;
 async function makeAllRaseeds(){
   if(paBusy) return; paBusy=true; const ur=lang==='ur', month=todayPK().slice(0,7);
