@@ -507,8 +507,8 @@ function renderLogin(){
     <h2 class="page-title" style="text-align:center;">Finance Login</h2>
     <p class="page-sub" style="text-align:center;">Restricted — only authorised users can enter.</p>
     <div class="card" style="text-align:left;">
-      <label>${T.username}</label><input id="finUser">
-      <label>${T.password}</label><input id="finPass" type="password">
+      <label>${T.username}</label><input id="finUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
+      <label>${T.password}</label><input id="finPass" type="password" name="password" autocomplete="current-password">
       ${finSetupNeeded ? `<p style="font-size:13px;color:var(--muted);margin:6px 0 0;">${lang==='ur'?'ابھی کوئی فنانس اکاؤنٹ نہیں۔ نیا یوزر نیم اور پاس ورڈ (کم از کم 8 حروف) لکھ کر بنائیں۔':'No finance account yet. Type a new username and password (min 8 characters) to create it.'}</p>` : ''}
       <div><button class="btn" id="finLoginBtn">${finSetupNeeded ? (lang==='ur'?'اکاؤنٹ بنائیں':'Create account') : T.login}</button></div>
       <div id="finErr" style="color:var(--bad);font-size:13px;margin-top:8px;"></div>
