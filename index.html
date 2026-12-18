@@ -4,7 +4,26 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://upoegzpuuwrgmcyfgtez.supabase.co wss://upoegzpuuwrgmcyfgtez.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'self' blob:">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<style id="fbk">html{display:none}</style><script>if(self===top){var _s=document.getElementById('fbk');_s.parentNode.removeChild(_s)}else{try{top.location=self.location}catch(e){}}</script><noscript><style>html{display:block!important}</style></noscript>
+<style id="fbk">html{display:none}  .khwrap{overflow-x:auto;margin-bottom:22px;border-radius:12px}
+  .khsheet{background:#fff;color:#14213D;min-width:1060px;padding:16px;box-sizing:border-box;font-family:'Work Sans',sans-serif}
+  .khsheet[dir=rtl]{font-family:'Noto Nastaliq Urdu','Work Sans',serif}
+  .khsheet h1{text-align:center;margin:0;font-size:26px;font-family:'Noto Nastaliq Urdu',serif;color:#14213D}
+  .khsheet h2{text-align:center;margin:4px 0 10px;font-size:16px;color:#1C6B58}
+  .khcols{display:flex;gap:5px;align-items:stretch}
+  .khcol{flex:1;border:1px solid #bbb;border-radius:6px;display:flex;flex-direction:column;min-width:0}
+  .khhead{color:#fff;text-align:center;font-weight:700;padding:5px 2px;border-radius:6px 6px 0 0;font-size:12px}
+  .khrows{flex:1}.khrow{break-inside:avoid;display:flex;justify-content:space-between;gap:4px;border-bottom:1px solid #eee;padding:2px 4px;font-size:10.5px;line-height:1.8}
+  .khnm{min-width:0;overflow-wrap:anywhere}.khnm small{display:block;font-size:8.5px;color:#666;line-height:1.5}
+  .kham{font-family:Arial,sans-serif;font-size:10px;font-weight:700;direction:ltr;white-space:nowrap}
+  .khtot{text-align:center;font-weight:700;padding:4px;background:#f3f3f3;font-size:12px;border-radius:0 0 6px 6px}
+  .khh3{text-align:center;margin:12px 0 4px;font-size:15px;color:#1C6B58}
+  .khppl{width:100%;border-collapse:collapse;font-size:11px}.khppl th{background:#1C6B58;color:#fff;padding:4px 6px}
+  .khppl td{border:1px solid #ddd;padding:2px 6px;text-align:center;font-family:Arial,sans-serif;font-weight:700;direction:ltr;color:#14213D}
+  .khppl td.n,.khppl th.n{text-align:start;font-weight:400;direction:inherit}.khppl tr.tot td{background:#e6efec}.khppl .g{color:#1B8A5A}.khppl .r{color:#C0392B}
+  .khboxes{display:flex;gap:12px;margin-top:12px}.khbox{flex:1;border:2px solid;border-radius:10px;text-align:center;padding:6px;font-weight:700}
+  .khbox b{display:block;font-family:Arial,sans-serif;font-size:20px;direction:ltr;color:#14213D}
+  @media print{body.khprint *{visibility:hidden!important}body.khprint #khSheet,body.khprint #khSheet *{visibility:visible!important}body.khprint #khSheet{position:absolute;left:0;top:0;min-width:0;width:100%}}
+</style><script>if(self===top){var _s=document.getElementById('fbk');_s.parentNode.removeChild(_s)}else{try{top.location=self.location}catch(e){}}</script><noscript><style>html{display:block!important}</style></noscript>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hudabia Finance</title>
 <meta name="description" content="Hudabia Finance: donations (wasooli), receipts (raseed), roznamcha and totals for Jamia Masjid Hudabia. Authorised users only.">
@@ -394,8 +413,8 @@ let financeOK=false, financeUser=null, financePass=null;
 let finSetupNeeded=false;
 let finRole='finance', finSuper=false, colCreds=null, fperms={}, colList=null, colLoading=false, colOpen=null;
 function can(k){ return finRole==='finance' || !!fperms[k]; }
-const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance',activity:'activity_view',fees:'fees_view',staff:'staff_view'};
-function allowedViews(){ return ['dashboard','wasooli','raseed','roznamcha','totals','activity','fees','staff'].filter(v=>can(VIEW_PERM[v])); }
+const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance',khulasa:'view_finance',activity:'activity_view',fees:'fees_view',staff:'staff_view'};
+function allowedViews(){ if(finRole==='collector'&&fperms.viewer) return ['khulasa']; return ['dashboard','wasooli','raseed','roznamcha','totals','khulasa','activity','fees','staff'].filter(v=>can(VIEW_PERM[v])); }
 const PERMS=[['view_finance','See Dashboard, Roz Namcha and Totals','ڈیش بورڈ، روزنامچہ اور کل حساب دیکھنا'],['add_entry','Add income / expense entries','آمدنی / خرچ کا اندراج کرنا'],['delete_entry','Delete entries and receipts','اندراج اور رسیدیں حذف کرنا'],
  ['wasooli_view','See Wasooli board and donors','وصولی بورڈ اور ڈونرز دیکھنا'],['wasooli_mark','Mark Received / Not received','وصول / وصول نہیں کرنا'],['donors_manage','Add and edit donors','ڈونرز شامل اور ترمیم کرنا'],
  ['raseed_view','See Raseed list','رسیدوں کی فہرست دیکھنا'],['raseed_issue','Issue new Raseed','نئی رسید جاری کرنا'],['raseed_edit','Edit Raseed','رسید میں ترمیم کرنا'],['settings','Change Settings (receipt number, messages)','سیٹنگز بدلنا (رسید نمبر، پیغام)'],['activity_view','See Activity (who collected what, logins)','سرگرمی دیکھنا (کس نے کیا وصول کیا، لاگ ان)'],['notify','Get notifications (collections, staff going out)','نوٹیفکیشن ملیں (وصولی، عملے کا باہر جانا)'],['fees_view','See madrassa fees','مدرسے کی فیس دیکھنا'],['fees_edit','Edit fees / mark fees paid','فیس بدلنا / فیس ادا درج کرنا'],['staff_view','See staff attendance & outings','عملے کی حاضری اور باہر جانا دیکھنا']];
@@ -470,7 +489,7 @@ function baqayaHTML(){
 
 
 function renderNav(){
-  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['totals',T.totals],['fees',lang==='ur'?'فیس':'Fees'],['staff',lang==='ur'?'عملہ':'Staff'],['activity',(lang==='ur'?'سرگرمی':'Activity')+(actBell>0?` <span style="background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-inline-start:4px;">${actBell}</span>`:'')]].filter(i=>ok.includes(i[0]));
+  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['totals',T.totals],['khulasa',lang==='ur'?'خلاصہ':'Month sheet'],['fees',lang==='ur'?'فیس':'Fees'],['staff',lang==='ur'?'عملہ':'Staff'],['activity',(lang==='ur'?'سرگرمی':'Activity')+(actBell>0?` <span style="background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-inline-start:4px;">${actBell}</span>`:'')]].filter(i=>ok.includes(i[0]));
   el('navList').innerHTML = items.map(([id,label])=>`<button data-fv="${id}" class="${financeView===id?'active':''}">${label}</button>`).join('');
   [...el('navList').children].forEach(b=> b.onclick = ()=>{ financeView = b.dataset.fv; if(financeView==='activity'){ actBell=0; actState.loaded=false; } roznamchaPrintMode=false; receiptShown=null; receiptSheet=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); });
 }
@@ -488,11 +507,14 @@ function render(){
   else if(financeView==='wasooli') root.innerHTML = renderWasooli();
   else if(financeView==='totals') root.innerHTML = renderTotals();
   else if(financeView==='activity') root.innerHTML = renderActivity();
+  else if(financeView==='khulasa') root.innerHTML = renderKhulasa();
   else if(financeView==='fees') root.innerHTML = renderFeesPage();
   else if(financeView==='staff') root.innerHTML = renderStaffPage();
   else root.innerHTML = renderDashboard();
   bindEvents();
   if(financeView==='activity') bindActivityEvents();
+  if(financeView==='khulasa') bindKhulasa();
+  if(financeView==='dashboard') bindPeople(curMonthPK());
   if(financeView==='fees') feesMount();
   if(financeView==='staff') staffMount();
   drawReceiptQR(); drawSheetQR();
@@ -531,6 +553,7 @@ function renderDashboard(){
     <div class="stat"><div class="num">Rs ${(income-expense).toLocaleString()}</div><div class="lbl">${T.balance}</div></div>
   </div>
   ${baqayaHTML()}
+  ${peopleCardHTML()}
   ${!can('add_entry')?'':`<div class="card">
     <h3>${T.addEntry}</h3>
     <form id="finForm" novalidate>
@@ -1731,7 +1754,7 @@ function bindEvents(){
   });
 }
 
-el('finLogoutBtn').onclick = ()=>{ { const lu=financeUser, lp=financePass; const bye=()=>{ try{ mfaBye(lu,lp); }catch(e){} }; try{ Promise.race([sb.rpc('fin_log_event',{p_username:lu,p_password:lp,p_kind:'logout'}),new Promise(r=>setTimeout(r,2500))]).then(bye,bye); }catch(e){ bye(); } } stopActPoll(); { const bb=el('finBellBtn'); if(bb) bb.style.display='none'; } finRole='finance'; finSuper=false; colCreds=null; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
+el('finLogoutBtn').onclick = ()=>{ { const lu=financeUser, lp=financePass; const bye=()=>{ try{ mfaBye(lu,lp); }catch(e){} }; try{ Promise.race([sb.rpc('fin_log_event',{p_username:lu,p_password:lp,p_kind:'logout'}),new Promise(r=>setTimeout(r,2500))]).then(bye,bye); }catch(e){ bye(); } } stopActPoll(); peopleState={loaded:false,loading:false,list:[]}; khState={month:'',data:null,loading:false,err:''}; { const bb=el('finBellBtn'); if(bb) bb.style.display='none'; } finRole='finance'; finSuper=false; colCreds=null; fperms={}; colList=null; financeOK=false; financeUser=null; financePass=null; financeView='dashboard'; receipts=[]; finance=[]; wBoard=[]; wBoardKey=null; wDonors=[]; wDonorsLoaded=false; wInit=false; wEditId=null; receiptShown=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); };
 
 /* ===== bill photos for expenses =====
    Photos are shrunk in the browser (about 300 KB each) and kept in a PRIVATE storage bucket. Every request carries the
@@ -1926,7 +1949,7 @@ function renderActivity(){
   const sumRows=actState.sum.filter(s=>!actState.actor||s.actor===actState.actor).filter(s=>!actState.day||String(s.day)===actState.day);
   const sumHTML=sumRows.length?sumRows.map(s=>`<div class="wrow"><div class="wmain"><b>${esc(s.actor_name)}</b> <span class="hint" style="margin:0;">${esc(s.day)}</span>
     <div class="wsub">${C2('Collected','وصولی')}: <b>Rs ${Number(s.collected||0).toLocaleString('en-US')}</b> · ${s.money_events} ${C2('money entries','رقم کے اندراجات')} · ${C2('logins','لاگ ان')}: ${s.logins}${s.first_login?' · '+C2('first in','پہلا لاگ ان')+' '+actTimeOnly(s.first_login):''}${s.last_logout?' · '+C2('last out','آخری لاگ آؤٹ')+' '+actTimeOnly(s.last_logout):''}${s.last_action?' · '+C2('last action','آخری عمل')+' '+actTimeOnly(s.last_action):''}</div></div></div>`).join(''):`<div class="empty">${actState.loading?C2('Loading…','لوڈ ہو رہا ہے…'):C2('No activity yet.','ابھی کوئی سرگرمی نہیں۔')}</div>`;
-  const evHTML=actState.rows.length?actState.rows.map(a=>`<div class="wrow" style="align-items:flex-start;"><div class="wmain"><b>${esc(a.actor_name)}</b> <span class="hint" style="margin:0;">${esc(actTime(a.at))}</span>
+  const evHTML=actState.rows.length?actState.rows.map((a,i)=>`<div class="wrow actrow" data-i="${i}" style="align-items:flex-start;cursor:pointer;"><div class="wmain"><b>${esc(a.actor_name)}</b> <span class="hint" style="margin:0;">${esc(actTime(a.at))}</span>
     <div class="wsub" style="${a.delta>0?'color:var(--ok);font-weight:600;':a.delta<0?'color:var(--bad);font-weight:600;':''}">${esc(actText(a))}</div></div></div>`).join(''):`<div class="empty">${actState.loading?C2('Loading…','لوڈ ہو رہا ہے…'):C2('Nothing to show.','دکھانے کو کچھ نہیں۔')}</div>`;
   return `<h2 class="page-title">${C2('Activity','سرگرمی')}</h2><p class="page-sub">${C2('Every login, logout and money movement by collectors and finance users.','کلیکٹرز اور فنانس صارفین کے ہر لاگ ان، لاگ آؤٹ اور رقم کی نقل و حرکت کا ریکارڈ۔')}</p>
   <div class="card"><div class="grid2"><div><label>${C2('Person','شخص')}</label><select id="actActor"><option value="">${C2('Everyone','سب')}</option>${actors.map(([u,n])=>`<option value="${esc(u)}" ${actState.actor===u?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
@@ -1945,6 +1968,7 @@ function bindActivityEvents(){
   if(g('actRefresh')) g('actRefresh').onclick=()=>actLoad(true);
   if(g('actClear')) g('actClear').onclick=()=>{ actState.actor=''; actState.day=''; actState.money=false; actLoad(true); };
   if(g('actMore')) g('actMore').onclick=()=>actLoad(false);
+  document.querySelectorAll('.actrow').forEach(r=>r.onclick=()=>actDetail(actState.rows[+r.dataset.i]));
 }
 async function actPoll(){
   if(!financeOK||!can('activity_view')||document.hidden) return;
@@ -1983,6 +2007,113 @@ async function finPushInit(){
   };
 }
 /* ===== end activity ===== */
+/* ===== month sheet (khulasa), who collected how much, one person A to Z (same as the finance app) ===== */
+let khState={month:'',data:null,loading:false,err:''}, peopleState={loaded:false,loading:false,list:[]};
+const KH_CAT_UR={'Zakat':'زکوٰۃ','Sadaqah':'صدقہ','Fitra':'فطرہ','General Donation':'عام عطیہ','Other':'دیگر','Utility Bill':'یوٹیلیٹی بل','Salary':'تنخواہ','Maintenance':'مرمت','Monthly Chanda':'ماہانہ چندہ','Donation':'عطیہ','Fees':'فیس','Jumma Collection':'جمعہ کلیکشن'};
+function khMoney(v){ const n=Number(v||0); return (n<0?'-':'')+Math.abs(Math.round(n)).toLocaleString('en-US'); }
+function khDay(d,ur){ try{ return new Date(d+'T00:00:00Z').toLocaleDateString(ur?'ur-PK':'en-GB',{day:'numeric',month:'long',timeZone:'UTC'}); }catch(e){ return d; } }
+function khShift(m,n){ const [y,mo]=m.split('-').map(Number); const d=new Date(Date.UTC(y,mo-1+n,1)); return d.toISOString().slice(0,7); }
+function finModal(inner){
+  const d=document.createElement('div'); d.className='finmodal'; d.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:flex-start;justify-content:center;padding:14px;overflow:auto';
+  d.innerHTML=`<div class="card" style="max-width:640px;width:100%;margin:20px 0;">${inner}<div style="text-align:right;margin-top:12px;"><button class="btn secondary small fmClose" style="margin:0;">${C2('Close','بند کریں')}</button></div></div>`;
+  d.onclick=e=>{ if(e.target===d||e.target.classList.contains('fmClose')) d.remove(); };
+  document.body.appendChild(d); return d;
+}
+async function khLoad(){
+  khState.loading=true; khState.err='';
+  try{ const r=await sb.rpc('fin_month_sheet',{p_username:financeUser,p_password:financePass,p_month:khState.month}); if(r.error) throw r.error; khState.data=r.data; }
+  catch(e){ khState.err=e.message||String(e); khState.data=null; }
+  khState.loading=false; if(financeView==='khulasa') render();
+}
+function khSheetHTML(d){
+  const ur=lang==='ur', T2=(e,u)=>ur?u:e, nm=(o,k='name')=>ur&&o[k+'_ur']?o[k+'_ur']:(o[k]||'');
+  const split=Array.isArray(d.atiya), wal=x=>{ const g=nm(x,'guardian'); return g?(ur?'ولد ':'s/o ')+g:''; };
+  const got=(d.got||[]).filter(x=>!split||x.category==='Monthly Chanda').map(x=>[nm(x),x.no?'#'+x.no:'',x.amount]);
+  const due=(d.due||[]).map(x=>[nm(x),x.months>1?(ur?x.months+' مہینے':x.months+' months'):'',x.amount]);
+  const at=(d.atiya||[]).map(x=>[nm(x),[x.no?'#'+x.no:'',x.category&&x.category!=='Donation'?(ur?(KH_CAT_UR[x.category]||x.category):x.category):'',x.note||''].filter(Boolean).join(' · '),x.amount]);
+  const fg=(d.fees_got||[]).map(x=>[nm(x),wal(x),x.amount]), fd=(d.fees_due||[]).map(x=>[nm(x),wal(x),x.amount]);
+  const sp=(d.spent||[]).map(x=>[(ur&&x.name===x.category)?(KH_CAT_UR[x.name]||x.name):x.name,x.date||'',x.amount]);
+  const ju=(d.jumma||[]).map(x=>[khDay(x.date,ur),'',x.amount]);
+  const prev=+d.prev||0, inn=+d.in||0, out=+d.out||0, saved=prev+inn-out;
+  const bal=[[T2('Left from earlier months','پچھلے مہینوں کا بچا ہوا'),'',prev],[T2('Collected this month','اس مہینے وصول'),'',inn],[T2('Spent this month','اس مہینے خرچ'),'',-out],[T2('Saved this month','اس مہینے کی بچت'),'',inn-out],[T2('Total money in hand','کل بچی ہوئی رقم'),'',saved]];
+  const sum=r=>r.reduce((s,x)=>s+Number(x[2]||0),0);
+  const col=(h,c,rows,tot,count=true)=>`<div class="khcol"><div class="khhead" style="background:${c}">${esc(h)}${count?' ('+rows.length+')':''}</div><div class="khrows">${rows.map(r=>`<div class="khrow"><div class="khnm">${esc(r[0])}${r[1]?`<small>${esc(r[1])}</small>`:''}</div><div class="kham" style="${Number(r[2])<0?'color:#C0392B':''}">${khMoney(r[2])}</div></div>`).join('')}</div><div class="khtot" style="color:${c}">${T2('Total','کل')}: ${khMoney(tot)}</div></div>`;
+  const ppl=d.people||[], showToday=String(d.today||'').startsWith(d.month);
+  const pt=!ppl.length?'':`<h3 class="khh3">${T2('Who collected how much','کس نے کتنا جمع کیا')}</h3><table class="khppl"><tr><th class="n">${T2('Name','نام')}</th>${showToday?`<th>${T2('Came in today','آج آیا')}</th>`:''}<th>${T2('Came in this month','اس مہینے آیا')}</th><th>${T2('Times','کتنی بار')}</th><th>${T2('Expense written','خرچ لکھا')}</th></tr>`+
+    ppl.map(p=>`<tr><td class="n">${esc(p.name)}</td>${showToday?`<td class="g">${khMoney(p.today_in)}</td>`:''}<td class="g">${khMoney(p.in)}</td><td>${p.n_in}</td><td class="${p.out>0?'r':''}">${khMoney(p.out)}</td></tr>`).join('')+
+    `<tr class="tot"><td class="n">${T2('Total','کل')}</td>${showToday?`<td class="g">${khMoney(ppl.reduce((s,p)=>s+ +p.today_in,0))}</td>`:''}<td class="g">${khMoney(ppl.reduce((s,p)=>s+ +p.in,0))}</td><td>${ppl.reduce((s,p)=>s+ +p.n_in,0)}</td><td class="r">${khMoney(ppl.reduce((s,p)=>s+ +p.out,0))}</td></tr></table>`;
+  return `<div id="khSheet" class="khsheet" dir="${ur?'rtl':'ltr'}"><h1>جامع مسجد حدیبیہ</h1><h2>${T2('Monthly accounts','ماہانہ حساب')} · ${esc(fmtMonth(d.month,ur))}</h2>
+  <div class="khcols">${col(T2('Receipts collected','پرچیاں وصول'),'#1B8A5A',got,sum(got))}${col(T2('Receipts not collected','پرچیاں باقی'),'#C0392B',due,sum(due))}${col(T2('One-time donations','وقتی عطیات'),'#4527A0',at,sum(at))}${col(T2('Fees received','فیس وصول'),'#0E7C86',fg,sum(fg))}${col(T2('Fees not received','فیس باقی'),'#D9772B',fd,sum(fd))}${col(T2('Expenses','اخراجات'),'#8E2D6E',sp,sum(sp))}${col(T2('Balance','باقی رقم'),'#1565C0',bal,saved,false)}${col(T2('Juma collection','جمعہ کلیکشن'),'#2E7D32',ju,sum(ju),false)}</div>
+  ${pt}<div class="khboxes"><div class="khbox" style="border-color:#1B8A5A;color:#1B8A5A">${T2('Total collected','کل وصولی')}<b>Rs ${khMoney(inn)}</b></div><div class="khbox" style="border-color:#C0392B;color:#C0392B">${T2('Total expense','کل اخراجات')}<b>Rs ${khMoney(out)}</b></div><div class="khbox" style="border-color:#1565C0;color:#1565C0">${T2('Total remaining','کل باقی رقم')}<b>Rs ${khMoney(saved)}</b></div></div></div>`;
+}
+function peopleListHTML(list,showToday){
+  if(!list.length) return `<div class="empty">${C2('Nobody has collected anything this month yet.','اس مہینے ابھی کسی نے کچھ جمع نہیں کیا۔')}</div>`;
+  return list.map(p=>`<div class="wrow pplrow" data-actor="${esc(p.actor)}" data-name="${esc(p.name)}" style="cursor:pointer;"><div class="wmain"><b>${esc(p.name)}</b><div class="wsub">${showToday?`<b style="color:var(--ok)">${C2('Today','آج')}: Rs ${khMoney(p.today_in)}</b> · `:''}${C2('This month','اس مہینے')}: Rs ${khMoney(p.in)}${p.out>0?` · <span style="color:var(--bad)">${C2('Expense written','خرچ لکھا')}: Rs ${khMoney(p.out)}</span>`:''}</div></div><div style="font-size:22px;color:var(--gold,#c9a24b)">›</div></div>`).join('');
+}
+function bindPeople(month){ document.querySelectorAll('.pplrow').forEach(r=>r.onclick=()=>openPerson(r.dataset.actor,r.dataset.name,month)); }
+function peopleCardHTML(){
+  if(!(finRole==='finance'||can('view_finance'))) return '';
+  if(!peopleState.loaded&&!peopleState.loading){ peopleState.loading=true; sb.rpc('fin_people',{p_username:financeUser,p_password:financePass,p_month:curMonthPK()}).then(r=>{ peopleState={loaded:true,loading:false,list:(r.data&&r.data.people)||[]}; if(financeView==='dashboard') render(); }); }
+  return `<div class="card"><h3>${C2('Who collected how much today','آج کس نے کتنا جمع کیا')}</h3><p class="hint">${C2('Click a name to see that person\'s full record, A to Z.','کسی نام پر کلک کریں: اس کا پورا حساب شروع سے آخر تک۔')}</p>${peopleState.loaded?peopleListHTML(peopleState.list,true):`<div class="empty">${C2('Loading…','لوڈ ہو رہا ہے…')}</div>`}</div>`;
+}
+async function openPerson(actor,name,month){
+  const m=finModal(`<div id="psBody"><div class="empty">${C2('Loading…','لوڈ ہو رہا ہے…')}</div></div>`);
+  let mon=month||curMonthPK(), tab='money';
+  const draw=async()=>{
+    const box=m.querySelector('#psBody'); box.innerHTML=`<div class="empty">${C2('Loading…','لوڈ ہو رہا ہے…')}</div>`;
+    const r=await sb.rpc('fin_person',{p_username:financeUser,p_password:financePass,p_actor:actor,p_month:mon});
+    if(r.error){ box.innerHTML=`<div class="err">${esc(r.error.message)}</div>`; return; }
+    const b=r.data, ur=lang==='ur';
+    const ent=(b.entries||[]).map(e=>{ const off=e.cancelled||!e.counted, inc=e.type==='income';
+      return `<div class="wrow"><div class="wmain"><b>${esc(ur?(KH_CAT_UR[e.category]||e.category):e.category)}${e.name?' · '+esc(e.name):''}</b><div class="wsub">${esc(e.date)}${e.receipt_no?' · #'+e.receipt_no:''}${e.note?' · '+esc(e.note):''}${e.cancelled?' · <span style="color:var(--bad)">'+C2('Cancelled','منسوخ')+'</span>':!e.counted?' · '+C2('Not collected yet','ابھی وصول نہیں'):''}</div></div><b style="color:${off?'var(--muted)':inc?'var(--ok)':'var(--bad)'};${off?'text-decoration:line-through':''}">${inc?'+':'-'} Rs ${khMoney(e.amount)}</b></div>`; }).join('')||`<div class="empty">${C2('No money written this month.','اس مہینے کوئی پیسے درج نہیں کیے۔')}</div>`;
+    const act=(b.activity||[]).map(a=>`<div class="wrow"><div class="wmain"><span class="hint" style="margin:0">${esc(actTime(a.at))}</span><div class="wsub" style="${a.delta>0?'color:var(--ok);font-weight:600':a.delta<0?'color:var(--bad);font-weight:600':''}">${esc(actText(Object.assign({actor_name:b.name},a)))}</div></div></div>`).join('')||`<div class="empty">${C2('Nothing done this month.','اس مہینے کوئی کام نہیں۔')}</div>`;
+    box.innerHTML=`<h3 style="margin-top:0">${esc(b.name)}</h3><p class="hint">${esc(b.role||'')}${b.last_login?' · '+C2('Last login','آخری لاگ ان')+': '+esc(actTime(b.last_login)):''}</p>
+      <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><button class="btn secondary small" id="psPrev" style="margin:0">‹</button><b style="flex:1;text-align:center">${esc(fmtMonth(mon,ur))}</b><button class="btn secondary small" id="psNext" style="margin:0" ${mon>=curMonthPK()?'disabled':''}>›</button></div>
+      <div class="stat-row">${mon===curMonthPK()?`<div class="stat"><div class="num">Rs ${khMoney(b.today_in)}</div><div class="lbl">${C2('Came in today','آج آیا')}</div></div>`:''}<div class="stat"><div class="num">Rs ${khMoney(b.in)}</div><div class="lbl">${C2('This month','اس مہینے')}</div></div><div class="stat"><div class="num">Rs ${khMoney(b.out)}</div><div class="lbl">${C2('Expense written','خرچ لکھا')}</div></div></div>
+      <div style="display:flex;gap:8px;margin:8px 0"><button class="btn small ${tab==='money'?'':'secondary'}" id="psT1" style="margin:0">${C2('Money','پیسے')} (${(b.entries||[]).length})</button><button class="btn small ${tab==='all'?'':'secondary'}" id="psT2" style="margin:0">${C2('Everything done','سارے کام')} (${(b.activity||[]).length})</button></div>
+      ${tab==='money'?ent:act}`;
+    box.querySelector('#psPrev').onclick=()=>{ mon=khShift(mon,-1); draw(); };
+    box.querySelector('#psNext').onclick=()=>{ mon=khShift(mon,1); draw(); };
+    box.querySelector('#psT1').onclick=()=>{ tab='money'; draw(); };
+    box.querySelector('#psT2').onclick=()=>{ tab='all'; draw(); };
+  };
+  draw();
+}
+function actDetail(a){
+  const d=a.detail||{}, lines=Object.keys(d).sort().filter(k=>d[k]!=null&&d[k]!=='').map(k=>`<div>${esc(k==='type'?C2('Type','قسم'):k==='category'?C2('For','کس چیز کا'):k==='months'?C2('Months','مہینے'):k==='counted'?C2('Counted in the accounts','حساب میں گنا گیا'):k)}: <b>${esc(k==='counted'?(d[k]?C2('Yes','ہاں'):C2('No','نہیں')):typeof d[k]==='object'?JSON.stringify(d[k]):d[k])}</b></div>`).join('');
+  const m=finModal(`<h3 style="margin-top:0">${esc(a.actor_name)}</h3><p style="font-weight:700;${a.delta>0?'color:var(--ok)':a.delta<0?'color:var(--bad)':''}">${esc(actText(a))}</p>
+    <div style="line-height:2">${C2('When','کب')}: <b>${esc(actTime(a.at))}</b><br>${C2('Account','اکاؤنٹ')}: <b>@${esc(a.actor)}</b>${a.amount?`<br>${C2('Amount','رقم')}: <b>Rs ${khMoney(a.amount)}</b>`:''}${a.delta?`<br>${C2('Effect on the accounts','حساب پر اثر')}: <b>${a.delta>0?'+':'-'} Rs ${khMoney(Math.abs(a.delta))}</b>`:''}${a.party?`<br>${C2('Whose','کس کا')}: <b>${esc(a.party)}</b>`:''}${a.ref?`<br>${C2('Receipt no','رسید نمبر')}: <b>#${esc(a.ref)}</b>`:''}${lines}<br><span class="hint">${C2('Action code','کام کا کوڈ')}: ${esc(a.action)}</span></div>
+    <button class="btn small" id="adPerson">${C2("This person's full record",'اس بندے کا پورا حساب')}</button>`);
+  m.querySelector('#adPerson').onclick=()=>{ m.remove(); openPerson(a.actor,a.actor_name,curMonthPK()); };
+}
+function renderKhulasa(){
+  if(!khState.month) khState.month=curMonthPK();
+  if(!khState.data&&!khState.loading&&!khState.err) khLoad();
+  const ur=lang==='ur', d=khState.data&&khState.data.month===khState.month?khState.data:null;
+  return `<h2 class="page-title">${C2('Month sheet','مہینے کا خلاصہ')}</h2><p class="page-sub">${fperms.viewer?C2('You can only view. You will be told whenever money comes in or goes out.','آپ صرف دیکھ سکتے ہیں۔ پیسے آنے اور جانے کی اطلاع آپ کو ملتی رہے گی۔'):C2('The whole month on one page','پورا مہینہ ایک صفحے پر')}</p>
+  <div class="card"><div style="display:flex;gap:8px;align-items:center;"><button class="btn secondary small" id="khPrev" style="margin:0">‹</button><b style="flex:1;text-align:center;font-size:18px">${esc(fmtMonth(khState.month,ur))}</b><button class="btn secondary small" id="khNext" style="margin:0" ${khState.month>=curMonthPK()?'disabled':''}>›</button></div>
+  ${d?`<div class="stat-row" style="margin-top:12px"><div class="stat"><div class="num">Rs ${khMoney(d.in)}</div><div class="lbl">${C2('Total collected','کل وصولی')}</div></div><div class="stat"><div class="num">Rs ${khMoney(d.out)}</div><div class="lbl">${C2('Total expense','کل اخراجات')}</div></div><div class="stat"><div class="num">Rs ${khMoney((+d.prev)+(+d.in)-(+d.out))}</div><div class="lbl">${C2('Total remaining','کل باقی رقم')}</div></div></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn small" id="khPdf" style="margin:0">${C2('Download PDF','پی ڈی ایف ڈاؤن لوڈ')}</button><button class="btn secondary small" id="khPrint" style="margin:0">${C2('Print','پرنٹ')}</button></div>`:''}
+  ${khState.err?`<div class="err">${esc(khState.err)}</div>`:''}</div>
+  ${d?`<div class="khwrap">${khSheetHTML(d)}</div><div class="card"><h3>${C2('Who collected how much','کس نے کتنا جمع کیا')}</h3><p class="hint">${C2('Click a name to see that person\'s full record, A to Z.','کسی نام پر کلک کریں: اس کا پورا حساب شروع سے آخر تک۔')}</p>${peopleListHTML(d.people||[],String(d.today||'').startsWith(d.month))}</div>`:(khState.loading?`<div class="card"><div class="empty">${C2('Loading…','لوڈ ہو رہا ہے…')}</div></div>`:'')}`;
+}
+function bindKhulasa(){
+  const g=id=>el(id);
+  if(g('khPrev')) g('khPrev').onclick=()=>{ khState.month=khShift(khState.month,-1); khState.data=null; khLoad(); render(); };
+  if(g('khNext')) g('khNext').onclick=()=>{ khState.month=khShift(khState.month,1); khState.data=null; khLoad(); render(); };
+  if(g('khPrint')) g('khPrint').onclick=()=>{ document.body.classList.add('khprint'); setTimeout(()=>{ window.print(); document.body.classList.remove('khprint'); },50); };
+  if(g('khPdf')) g('khPdf').onclick=async()=>{
+    const b=g('khPdf'); b.disabled=true;
+    try{ await loadPdfKit(); try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(_e){}
+      const n=g('khSheet'), w=n.offsetWidth, h=n.offsetHeight; const png=await window.PDFK.toPng(n,{pixelRatio:2,backgroundColor:'#ffffff',cacheBust:false});
+      const {jsPDF}=window.PDFK; const pdf=new jsPDF({unit:'px',format:[w,h],orientation:w>h?'landscape':'portrait',compress:true}); pdf.addImage(png,'PNG',0,0,w,h,undefined,'FAST'); pdf.save('Khulasa-'+khState.month+'.pdf'); }
+    catch(e){ toast(C2('The PDF could not be made.','پی ڈی ایف نہیں بن سکی۔'),'err'); }
+    b.disabled=false;
+  };
+  bindPeople(khState.month);
+}
+/* ===== end month sheet ===== */
+
 
 /* ===== temporary donation (dashboard) + print all monthly ===== */
 function renderDonationCard(){
