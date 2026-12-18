@@ -561,7 +561,7 @@ function renderDashboard(){
         <div><label>${T.type}</label><select name="type"><option value="income">${T.income}</option><option value="expense">${T.expense}</option></select></div>
         <div><label>${T.category}</label>
           <select name="categorySelect" id="categorySelect">
-            <option value="Donation">${T.catDonation}</option><option value="Zakat">${T.catZakat}</option>
+            <option value="Donation">${T.catDonation}</option><option value="Zakat">${T.catZakat}</option><option value="Jumma Collection">${C2('Juma collection (Friday, no receipt)','جمعہ کلیکشن (جمعہ، بغیر رسید)')}</option>
             <option value="Utility Bill">${T.catUtility}</option><option value="Salary">${T.catSalary}</option>
             <option value="Maintenance">${T.catMaintenance}</option><option value="__other">${T.catOther}</option>
           </select>
@@ -590,7 +590,7 @@ function renderDashboard(){
     ${finance.length? `<table><tr><th>${T.date}</th><th>${T.type}</th><th>${T.category}</th><th>${T.amount}</th><th>${T.note}</th><th>${T.receiptNo}</th><th>${C2('Bill','بل')}</th><th></th></tr>${finance.slice().reverse().map(f=>{
       const idx=finance.indexOf(f);
       return `<tr><td>${esc(f.date)}</td><td><span class="pill ${esc(f.type)}">${f.type==='income'?T.income:T.expense}</span></td><td>${esc(f.category)}</td><td>Rs ${Number(f.amount).toLocaleString()}</td><td>${esc(f.note||'')}</td><td>${f.receiptNo?'#'+esc(f.receiptNo):'—'}</td><td>${billCellHTML(f)}</td>
-      <td class="row-actions">${can('delete_entry')?`<button data-i="${idx}" class="delFin">${T.delete}</button>`:''}</td></tr>`;
+      <td class="row-actions">${(can('raseed_edit')&&!f.receiptNo)?`<button data-i="${idx}" class="editFin">${C2('Edit','بدلیں')}</button>`:''}${can('delete_entry')?`<button data-i="${idx}" class="delFin">${T.delete}</button>`:''}</td></tr>`;
     }).join('')}</table>` : `<div class="empty">${T.noEntries}</div>`}
   </div>`;
 }
@@ -1683,6 +1683,7 @@ function bindEvents(){
     if(isExp && !billDraft.fin.length){ const ch=await askNoBill(); if(ch==='attach') return; noBill=true; }   // ask for the bill first
     if(billSaving) return; billSaving=true;
     try{
+      if(cat==='Jumma Collection'){ if(f.get('type')!=='income') throw new Error(C2('Juma collection is income.','جمعہ کلیکشن آمدنی ہے۔')); const jr=await sb.rpc('fin_add_jumma',{p_username:financeUser,p_password:financePass,p_date:date,p_amount:Number(amount),p_note:f.get('note')||''}); if(jr.error) throw new Error(/not_friday/.test(jr.error.message)?C2('The date must be a Friday.','تاریخ جمعہ کی ہونی چاہیے۔'):jr.error.message); const x=jr.data; finance.push({id:x.id,type:x.type,category:x.category,amount:x.amount,date:x.date,note:x.note,receiptNo:x.receipt_no}); render(); billSaving=false; return; }
       const {data, error} = await sb.rpc('add_finance_entry', {p_username:financeUser, p_password:financePass, p_type:f.get('type'), p_category:cat||'Other', p_amount:Number(amount), p_date:date, p_note:f.get('note')});
       if(error) throw error;
       finance.push({id:data.id, type:data.type, category:data.category, amount:data.amount, date:data.date, note:data.note, receiptNo:data.receipt_no});
@@ -1691,6 +1692,7 @@ function bindEvents(){
     }catch(e){ showDebugError(e.message || String(e)); }
     billSaving=false;
   };
+  document.querySelectorAll('.editFin').forEach(b=> b.onclick = ()=>editEntry(finance[Number(b.dataset.i)]));
   document.querySelectorAll('.delFin').forEach(b=> b.onclick = async ()=>{
     const idx = Number(b.dataset.i); const rec = finance[idx];
     try{
@@ -2111,6 +2113,20 @@ function bindKhulasa(){
     b.disabled=false;
   };
   bindPeople(khState.month);
+}
+function editEntry(f){
+  const m=finModal(`<h3 style="margin-top:0">${C2('Change entry (name, amount, date)','اندراج بدلیں (نام، رقم، تاریخ)')}</h3>
+    <label>${C2('Name / category','نام / قسم')}</label><input id="eeCat" maxlength="60" value="${esc(f.category)}">
+    <div class="grid2"><div><label>${C2('Amount','رقم')}</label><input id="eeAmt" type="number" min="1" value="${esc(f.amount)}"></div><div><label>${C2('Date','تاریخ')}</label><input id="eeDate" type="date" value="${esc(f.date)}"></div></div>
+    <label>${C2('Note','نوٹ')}</label><input id="eeNote" maxlength="300" value="${esc(f.note||'')}"><div class="err" id="eeErr"></div>
+    <button class="btn" id="eeSave">${C2('Save','محفوظ کریں')}</button>`);
+  m.querySelector('#eeSave').onclick=async()=>{
+    const q=id=>m.querySelector(id).value; const amt=Number(q('#eeAmt'));
+    if(!q('#eeCat').trim()||!(amt>0)||!q('#eeDate')){ m.querySelector('#eeErr').textContent=C2('Fill name, amount and date.','نام، رقم اور تاریخ لکھیں۔'); return; }
+    const r=await sb.rpc('fin_update_entry',{p_username:financeUser,p_password:financePass,p_id:f.id,p_category:q('#eeCat').trim(),p_amount:amt,p_date:q('#eeDate'),p_note:q('#eeNote')});
+    if(r.error){ m.querySelector('#eeErr').textContent=/not_friday/.test(r.error.message)?C2('Juma collection must be on a Friday.','جمعہ کلیکشن جمعہ کی تاریخ پر ہو۔'):r.error.message; return; }
+    Object.assign(f,{category:q('#eeCat').trim(),amount:amt,date:q('#eeDate'),note:q('#eeNote')}); m.remove(); toast(C2('Saved.','محفوظ ہو گیا۔')); render();
+  };
 }
 /* ===== end month sheet ===== */
 
