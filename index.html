@@ -413,8 +413,8 @@ let financeOK=false, financeUser=null, financePass=null;
 let finSetupNeeded=false;
 let finRole='finance', finSuper=false, colCreds=null, fperms={}, colList=null, colLoading=false, colOpen=null;
 function can(k){ return finRole==='finance' || !!fperms[k]; }
-const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance',khulasa:'view_finance',activity:'activity_view',fees:'fees_view',staff:'staff_view'};
-function allowedViews(){ if(finRole==='collector'&&fperms.viewer) return ['khulasa']; return ['dashboard','wasooli','raseed','roznamcha','totals','khulasa','activity','fees','staff'].filter(v=>can(VIEW_PERM[v])); }
+const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance',khulasa:'view_finance',rozana:'view_finance',activity:'activity_view',fees:'fees_view',staff:'staff_view'};
+function allowedViews(){ if(finRole==='collector'&&fperms.viewer) return ['khulasa']; return ['dashboard','wasooli','raseed','roznamcha','rozana','totals','khulasa','activity','fees','staff'].filter(v=>can(VIEW_PERM[v])); }
 const PERMS=[['view_finance','See Dashboard, Roz Namcha and Totals','ڈیش بورڈ، روزنامچہ اور کل حساب دیکھنا'],['add_entry','Add income / expense entries','آمدنی / خرچ کا اندراج کرنا'],['delete_entry','Delete entries and receipts','اندراج اور رسیدیں حذف کرنا'],
  ['wasooli_view','See Wasooli board and donors','وصولی بورڈ اور ڈونرز دیکھنا'],['wasooli_mark','Mark Received / Not received','وصول / وصول نہیں کرنا'],['donors_manage','Add and edit donors','ڈونرز شامل اور ترمیم کرنا'],
  ['raseed_view','See Raseed list','رسیدوں کی فہرست دیکھنا'],['raseed_issue','Issue new Raseed','نئی رسید جاری کرنا'],['raseed_edit','Edit Raseed','رسید میں ترمیم کرنا'],['settings','Change Settings (receipt number, messages)','سیٹنگز بدلنا (رسید نمبر، پیغام)'],['activity_view','See Activity (who collected what, logins)','سرگرمی دیکھنا (کس نے کیا وصول کیا، لاگ ان)'],['notify','Get notifications (collections, staff going out)','نوٹیفکیشن ملیں (وصولی، عملے کا باہر جانا)'],['fees_view','See madrassa fees','مدرسے کی فیس دیکھنا'],['fees_edit','Edit fees / mark fees paid','فیس بدلنا / فیس ادا درج کرنا'],['staff_view','See staff attendance & outings','عملے کی حاضری اور باہر جانا دیکھنا']];
@@ -489,7 +489,7 @@ function baqayaHTML(){
 
 
 function renderNav(){
-  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['totals',T.totals],['khulasa',lang==='ur'?'خلاصہ':'Month sheet'],['fees',lang==='ur'?'فیس':'Fees'],['staff',lang==='ur'?'عملہ':'Staff'],['activity',(lang==='ur'?'سرگرمی':'Activity')+(actBell>0?` <span style="background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-inline-start:4px;">${actBell}</span>`:'')]].filter(i=>ok.includes(i[0]));
+  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['rozana',lang==='ur'?'روزانہ':'Daily'],['totals',T.totals],['khulasa',lang==='ur'?'خلاصہ':'Month sheet'],['fees',lang==='ur'?'فیس':'Fees'],['staff',lang==='ur'?'عملہ':'Staff'],['activity',(lang==='ur'?'سرگرمی':'Activity')+(actBell>0?` <span style="background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-inline-start:4px;">${actBell}</span>`:'')]].filter(i=>ok.includes(i[0]));
   el('navList').innerHTML = items.map(([id,label])=>`<button data-fv="${id}" class="${financeView===id?'active':''}">${label}</button>`).join('');
   [...el('navList').children].forEach(b=> b.onclick = ()=>{ financeView = b.dataset.fv; if(financeView==='activity'){ actBell=0; actState.loaded=false; } roznamchaPrintMode=false; receiptShown=null; receiptSheet=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); });
 }
@@ -508,12 +508,15 @@ function render(){
   else if(financeView==='totals') root.innerHTML = renderTotals();
   else if(financeView==='activity') root.innerHTML = renderActivity();
   else if(financeView==='khulasa') root.innerHTML = renderKhulasa();
+  else if(financeView==='rozana') root.innerHTML = renderRozana();
   else if(financeView==='fees') root.innerHTML = renderFeesPage();
   else if(financeView==='staff') root.innerHTML = renderStaffPage();
   else root.innerHTML = renderDashboard();
   bindEvents();
   if(financeView==='activity') bindActivityEvents();
   if(financeView==='khulasa') bindKhulasa();
+  if(financeView==='rozana') bindRozana();
+  if(financeView==='dashboard') bindSearch();
   if(financeView==='dashboard') bindPeople(curMonthPK());
   if(financeView==='fees') feesMount();
   if(financeView==='staff') staffMount();
@@ -547,6 +550,7 @@ function renderDashboard(){
   const monthKeys = Object.keys(months).sort().reverse();
   return `
   <h2 class="page-title">${T.dashboard}</h2>
+  ${searchBoxHTML()}
   <div class="stat-row">
     <div class="stat"><div class="num">Rs ${income.toLocaleString()}</div><div class="lbl">${T.totalIncome}</div></div>
     <div class="stat"><div class="num">Rs ${expense.toLocaleString()}</div><div class="lbl">${T.totalExpense}</div></div>
@@ -891,7 +895,7 @@ function filteredReceipts(){
   return receipts.filter(r=>{
     if(raseedMonth && (r.forMonth||r.date.slice(0,7))!==raseedMonth) return false;
     if(!q) return true;
-    return [r.name,String(r.no||''),r.code,r.category,r.contact].some(v=>String(v).toLowerCase().includes(q));
+    return [r.name,String(r.no||''),r.code,r.category,r.contact,r.date].some(v=>String(v).toLowerCase().includes(q));
   });
 }
 
@@ -2129,6 +2133,78 @@ function editEntry(f){
   };
 }
 /* ===== end month sheet ===== */
+/* ===== Rozana (one page per day) + search, same as the finance app ===== */
+let rzState={month:'',days:null,day:'',book:null,loading:false,err:''}, fsQ='';
+function rzWeek(d,ur){ try{ return new Date(d+'T00:00:00Z').toLocaleDateString(ur?'ur-PK':'en-GB',{weekday:'long',timeZone:'UTC'}); }catch(e){ return ''; } }
+async function rzLoad(){
+  rzState.loading=true; rzState.err='';
+  try{
+    if(rzState.day){ const r=await sb.rpc('fin_day',{p_username:financeUser,p_password:financePass,p_day:rzState.day}); if(r.error) throw r.error; rzState.book=r.data; }
+    else { const r=await sb.rpc('fin_days',{p_username:financeUser,p_password:financePass,p_month:rzState.month}); if(r.error) throw r.error; rzState.days=r.data||[]; }
+  }catch(e){ rzState.err=e.message||String(e); }
+  rzState.loading=false; if(financeView==='rozana') render();
+}
+function renderRozana(){
+  const ur=lang==='ur'; if(!rzState.month) rzState.month=curMonthPK();
+  if(!rzState.loading&&!rzState.err&&((rzState.day&&(!rzState.book||rzState.book.day!==rzState.day))||(!rzState.day&&!rzState.days))) rzLoad();
+  const load=`<div class="empty">${C2('Loading…','لوڈ ہو رہا ہے…')}</div>`, err=rzState.err?`<div class="err">${esc(rzState.err)}</div>`:'';
+  if(rzState.day){
+    const b=rzState.book&&rzState.book.day===rzState.day?rzState.book:null;
+    const rows=b?(b.rows||[]).map(x=>`<div class="wrow"><div class="wmain"><b>${esc(ur?(KH_CAT_UR[x.category]||x.category):x.category)}${x.name?' · '+esc(x.name):''}</b><div class="wsub">${x.receipt_no?'#'+x.receipt_no+' · ':''}${x.note?esc(x.note)+' · ':''}${C2('by','از')} ${esc(x.by||'—')} · ${esc(actTime(x.at))}${x.bills?' · '+x.bills+' '+C2('bill','بل'):''}</div></div><b style="color:${x.type==='income'?'var(--ok)':'var(--bad)'}">${x.type==='income'?'+':'-'} Rs ${khMoney(x.amount)}</b></div>`).join('')||`<div class="empty">${C2('Nothing came in or went out on this day.','اس دن نہ پیسہ آیا، نہ گیا۔')}</div>`:load;
+    return `<h2 class="page-title">${esc(rzWeek(rzState.day,ur))} ${esc(khDay(rzState.day,ur))}</h2>
+    <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn secondary small" id="rzBack" style="margin:0">‹ ${C2('All days','سب دن')}</button><button class="btn secondary small" id="rzPrevD" style="margin:0">‹ ${C2('Day before','پچھلا دن')}</button><button class="btn secondary small" id="rzNextD" style="margin:0" ${rzState.day>=todayPK()?'disabled':''}>${C2('Next day','اگلا دن')} ›</button></div>${err}
+    ${b?`<div class="stat-row" style="margin-top:12px"><div class="stat"><div class="num">Rs ${khMoney(b.in)}</div><div class="lbl">${C2('Came in','آیا')} (${b.in_n})</div></div><div class="stat"><div class="num">Rs ${khMoney(b.out)}</div><div class="lbl">${C2('Went out','گیا')} (${b.out_n})</div></div><div class="stat"><div class="num">Rs ${khMoney(b.saved)}</div><div class="lbl">${C2('Total money in hand','کل بچی ہوئی رقم')}</div></div></div>`:''}</div>
+    <div class="card">${rows}</div>`;
+  }
+  const days=rzState.days;
+  return `<h2 class="page-title">${C2('Daily accounts','روزانہ حساب')}</h2><p class="page-sub">${C2('Every date on its own: what came in and what went out.','ہر تاریخ الگ: کیا آیا اور کیا گیا۔')}</p>
+  <div class="card"><div style="display:flex;gap:8px;align-items:center"><button class="btn secondary small" id="rzPrevM" style="margin:0">‹</button><b style="flex:1;text-align:center;font-size:18px">${esc(fmtMonth(rzState.month,ur))}</b><button class="btn secondary small" id="rzNextM" style="margin:0" ${rzState.month>=curMonthPK()?'disabled':''}>›</button></div>${err}</div>
+  <div class="card">${days?(days.slice().sort((a,b)=>String(b.d).localeCompare(String(a.d))).map(x=>`<div class="wrow rzday" data-d="${esc(x.d)}" style="cursor:pointer"><div class="wmain"><b>${esc(rzWeek(x.d,ur))} ${esc(khDay(x.d,ur))}</b><div class="wsub"><span style="color:var(--ok)">${C2('In','آیا')}: Rs ${khMoney(x.in)}</span> · <span style="color:var(--bad)">${C2('Out','گیا')}: Rs ${khMoney(x.out)}</span> · ${x.n} ${C2('entries','اندراج')}</div></div><div style="font-size:22px;color:var(--gold,#c9a24b)">›</div></div>`).join('')||`<div class="empty">${C2('Nothing this month.','اس مہینے کچھ نہیں۔')}</div>`):load}</div>`;
+}
+function bindRozana(){
+  const g=id=>el(id), go=()=>{ rzState.book=null; rzState.days=rzState.day?rzState.days:null; render(); };
+  const shiftDay=(d,n)=>{ const x=new Date(d+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
+  document.querySelectorAll('.rzday').forEach(r=>r.onclick=()=>{ rzState.day=r.dataset.d; go(); });
+  if(g('rzBack')) g('rzBack').onclick=()=>{ rzState.day=''; rzState.days=null; render(); };
+  if(g('rzPrevD')) g('rzPrevD').onclick=()=>{ rzState.day=shiftDay(rzState.day,-1); go(); };
+  if(g('rzNextD')) g('rzNextD').onclick=()=>{ rzState.day=shiftDay(rzState.day,1); go(); };
+  if(g('rzPrevM')) g('rzPrevM').onclick=()=>{ rzState.month=khShift(rzState.month,-1); rzState.days=null; render(); };
+  if(g('rzNextM')) g('rzNextM').onclick=()=>{ rzState.month=khShift(rzState.month,1); rzState.days=null; render(); };
+}
+/* search: suggestions while typing - dates (aaj, kal, 12 dec), receipts (#62), names, categories */
+function fsDate(q){
+  const t=todayPK(), sh=n=>{ const x=new Date(t+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
+  if(/\b(aaj|aj|today|آج)\b/i.test(q)) return t;
+  if(/\b(kal|kl|yesterday|کل)\b/i.test(q)) return sh(-1);
+  if(/\b(parso|parson|پرسوں)\b/i.test(q)) return sh(-2);
+  const MO=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  let m=q.match(/\b(\d{1,2})\s*([a-z]{3})/i); if(m&&MO.indexOf(m[2].toLowerCase())>=0){ return t.slice(0,4)+'-'+String(MO.indexOf(m[2].toLowerCase())+1).padStart(2,'0')+'-'+m[1].padStart(2,'0'); }
+  m=q.match(/\b(\d{1,2})\/(\d{1,2})\b/); if(m) return t.slice(0,4)+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  m=q.match(/\b(\d{4}-\d{2}-\d{2})\b/); if(m) return m[1];
+  return '';
+}
+function fsHits(q){
+  q=q.trim(); if(q.length<2) return [];
+  const hits=[], low=q.toLowerCase().replace(/^#/,''), day=fsDate(q), ur=lang==='ur';
+  if(day&&can('view_finance')) hits.push({t:C2('Everything on ','سب کچھ: ')+khDay(day,ur),s:C2('Money in and out that day','اس دن کا آیا اور گیا'),go:()=>{ financeView='rozana'; rzState.day=day; rzState.book=null; render(); renderNav(); }});
+  if(day&&can('raseed_view')){ const n=receipts.filter(r=>r.date===day).length; if(n) hits.push({t:C2('Receipts of ','رسیدیں: ')+khDay(day,ur),s:n+' '+C2('receipts','رسیدیں'),go:()=>{ financeView='raseed'; raseedView='list'; raseedSearch=day; render(); renderNav(); }}); }
+  if(/^\d+$/.test(low)) receipts.filter(r=>String(r.no)===low).forEach(r=>hits.push({t:'#'+r.no+' · '+(r.name||''),s:'Rs '+khMoney(r.amount)+' · '+r.date,go:()=>{ financeView='raseed'; raseedView='list'; raseedSearch=String(r.no); render(); renderNav(); }}));
+  if(!day&&!/^\d+$/.test(low)){
+    (allDonors||[]).filter(d=>String(d.name||'').toLowerCase().includes(low)||String(d.name_ur||'').includes(q)).slice(0,6).forEach(d=>hits.push({t:d.name,s:C2('Donor','ڈونر'),go:()=>{ financeView='raseed'; raseedView='list'; raseedSearch=d.name; render(); renderNav(); }}));
+    finance.filter(f=>String(f.category||'').toLowerCase().includes(low)||String(f.note||'').toLowerCase().includes(low)).slice(0,8).forEach(f=>hits.push({t:(f.note||f.category)+' · Rs '+khMoney(f.amount),s:f.date+' · '+(f.type==='income'?C2('came in','آیا'):C2('went out','گیا')),go:()=>{ financeView='rozana'; rzState.day=f.date; rzState.book=null; render(); renderNav(); }}));
+  }
+  return hits.slice(0,14);
+}
+function searchBoxHTML(){
+  return `<div class="card" style="padding:14px 18px"><input id="fsIn" placeholder="${C2('Search: today, yesterday, 12 dec, receipt no, name…','تلاش: آج، کل، 12 dec، رسید نمبر، نام…')}" value="${esc(fsQ)}" autocomplete="off"><div id="fsOut"></div></div>`;
+}
+function bindSearch(){
+  const i=el('fsIn'); if(!i) return;
+  const draw=()=>{ const h=fsHits(fsQ); el('fsOut').innerHTML=h.map((x,k)=>`<div class="wrow fshit" data-k="${k}" style="cursor:pointer"><div class="wmain"><b>${esc(x.t)}</b><div class="wsub">${esc(x.s)}</div></div><div style="color:var(--gold,#c9a24b)">›</div></div>`).join('')||(fsQ.trim().length>1?`<div class="empty">${C2('Nothing found.','کچھ نہیں ملا۔')}</div>`:''); document.querySelectorAll('.fshit').forEach(r=>r.onclick=()=>{ fsQ=''; h[+r.dataset.k].go(); }); };
+  i.oninput=e=>{ fsQ=e.target.value; draw(); }; if(fsQ) draw();
+}
+/* ===== end rozana ===== */
+
 
 
 /* ===== temporary donation (dashboard) + print all monthly ===== */
