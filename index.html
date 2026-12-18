@@ -414,7 +414,7 @@ let finSetupNeeded=false;
 let finRole='finance', finSuper=false, colCreds=null, fperms={}, colList=null, colLoading=false, colOpen=null;
 function can(k){ return finRole==='finance' || !!fperms[k]; }
 const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance',khulasa:'view_finance',rozana:'view_finance',activity:'activity_view',fees:'fees_view',staff:'staff_view'};
-function allowedViews(){ if(finRole==='collector'&&fperms.viewer) return ['khulasa']; return ['dashboard','wasooli','raseed','roznamcha','rozana','totals','khulasa','activity','fees','staff'].filter(v=>can(VIEW_PERM[v])); }
+function allowedViews(){ if(finRole==='collector'&&fperms.viewer) return ['khulasa']; const v=['dashboard','wasooli','raseed','roznamcha','rozana','totals','khulasa','activity','fees','staff'].filter(v=>can(VIEW_PERM[v])); return v.length?v.concat(['madad']):v; }
 const PERMS=[['view_finance','See Dashboard, Roz Namcha and Totals','ڈیش بورڈ، روزنامچہ اور کل حساب دیکھنا'],['add_entry','Add income / expense entries','آمدنی / خرچ کا اندراج کرنا'],['delete_entry','Delete entries and receipts','اندراج اور رسیدیں حذف کرنا'],
  ['wasooli_view','See Wasooli board and donors','وصولی بورڈ اور ڈونرز دیکھنا'],['wasooli_mark','Mark Received / Not received','وصول / وصول نہیں کرنا'],['donors_manage','Add and edit donors','ڈونرز شامل اور ترمیم کرنا'],
  ['raseed_view','See Raseed list','رسیدوں کی فہرست دیکھنا'],['raseed_issue','Issue new Raseed','نئی رسید جاری کرنا'],['raseed_edit','Edit Raseed','رسید میں ترمیم کرنا'],['settings','Change Settings (receipt number, messages)','سیٹنگز بدلنا (رسید نمبر، پیغام)'],['activity_view','See Activity (who collected what, logins)','سرگرمی دیکھنا (کس نے کیا وصول کیا، لاگ ان)'],['notify','Get notifications (collections, staff going out)','نوٹیفکیشن ملیں (وصولی، عملے کا باہر جانا)'],['fees_view','See madrassa fees','مدرسے کی فیس دیکھنا'],['fees_edit','Edit fees / mark fees paid','فیس بدلنا / فیس ادا درج کرنا'],['staff_view','See staff attendance & outings','عملے کی حاضری اور باہر جانا دیکھنا']];
@@ -489,7 +489,7 @@ function baqayaHTML(){
 
 
 function renderNav(){
-  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['rozana',lang==='ur'?'روزانہ':'Daily'],['totals',T.totals],['khulasa',lang==='ur'?'خلاصہ':'Month sheet'],['fees',lang==='ur'?'فیس':'Fees'],['staff',lang==='ur'?'عملہ':'Staff'],['activity',(lang==='ur'?'سرگرمی':'Activity')+(actBell>0?` <span style="background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-inline-start:4px;">${actBell}</span>`:'')]].filter(i=>ok.includes(i[0]));
+  const ok=allowedViews(); const items = [['dashboard',T.dashboard],['wasooli',WL().nav],['raseed',T.raseed],['roznamcha',T.roznamcha],['rozana',lang==='ur'?'روزانہ':'Daily'],['totals',T.totals],['khulasa',lang==='ur'?'خلاصہ':'Month sheet'],['madad',lang==='ur'?'کیسے کریں؟':'How to'],['fees',lang==='ur'?'فیس':'Fees'],['staff',lang==='ur'?'عملہ':'Staff'],['activity',(lang==='ur'?'سرگرمی':'Activity')+(actBell>0?` <span style="background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-inline-start:4px;">${actBell}</span>`:'')]].filter(i=>ok.includes(i[0]));
   el('navList').innerHTML = items.map(([id,label])=>`<button data-fv="${id}" class="${financeView===id?'active':''}">${label}</button>`).join('');
   [...el('navList').children].forEach(b=> b.onclick = ()=>{ financeView = b.dataset.fv; if(financeView==='activity'){ actBell=0; actState.loaded=false; } roznamchaPrintMode=false; receiptShown=null; receiptSheet=null; receiptEditId=null; donorDetailId=null; render(); renderNav(); });
 }
@@ -509,6 +509,7 @@ function render(){
   else if(financeView==='activity') root.innerHTML = renderActivity();
   else if(financeView==='khulasa') root.innerHTML = renderKhulasa();
   else if(financeView==='rozana') root.innerHTML = renderRozana();
+  else if(financeView==='madad') root.innerHTML = guidesHTML(FIN_GUIDES,'fg');
   else if(financeView==='fees') root.innerHTML = renderFeesPage();
   else if(financeView==='staff') root.innerHTML = renderStaffPage();
   else root.innerHTML = renderDashboard();
@@ -516,6 +517,7 @@ function render(){
   if(financeView==='activity') bindActivityEvents();
   if(financeView==='khulasa') bindKhulasa();
   if(financeView==='rozana') bindRozana();
+  if(financeView==='madad') bindGuides('fg');
   if(financeView==='dashboard') bindSearch();
   if(financeView==='dashboard') bindPeople(curMonthPK());
   if(financeView==='fees') feesMount();
@@ -2207,6 +2209,26 @@ function bindSearch(){
   i.oninput=e=>{ fsQ=e.target.value; draw(); }; if(fsQ) draw();
 }
 /* ===== end rozana ===== */
+/* ===== "How to" guides (same idea as the apps' "Kaise karein") ===== */
+function guidesHTML(list, id){
+  const ur=lang==='ur';
+  return `<h2 class="page-title">${ur?'کیسے کریں؟':'How to'}</h2><p class="page-sub">${ur?'ہر کام کے آسان قدم۔ اوپر لکھ کر ڈھونڈیں۔':'Easy steps for every job. Type above to find one.'}</p>
+  <div class="card" style="padding:14px 18px"><input id="${id}Q" placeholder="${ur?'تلاش: رسید، خرچ، جمعہ، پی ڈی ایف…':'Search: receipt, expense, juma, PDF…'}" autocomplete="off"></div>
+  <div id="${id}List">${list.map((g,i)=>`<details class="card gd" data-k="${esc((g[0]+' '+g[1]).toLowerCase())}" style="padding:14px 18px;margin-bottom:12px"><summary style="cursor:pointer;font-weight:700;font-size:16px">${i+1}. ${esc(ur?g[1]:g[0])}</summary><ol style="margin:10px 0 0;line-height:1.9">${(ur?g[3]:g[2]).map(s=>`<li>${esc(s)}</li>`).join('')}</ol></details>`).join('')}</div>`;
+}
+function bindGuides(id){ const q=document.getElementById(id+'Q'); if(!q) return; q.oninput=()=>{ const v=q.value.trim().toLowerCase(); document.querySelectorAll('#'+id+'List .gd').forEach(d=>{ const hit=!v||d.dataset.k.includes(v)||d.textContent.toLowerCase().includes(v); d.style.display=hit?'':'none'; if(v&&hit) d.open=true; }); }; }
+const FIN_GUIDES=[
+ ['Collect monthly chanda and make its receipt','ماہانہ چندہ وصول کریں اور رسید بنائیں',['Open "Wasooli".','Find the donor (type the name in search).','Press "Received" - the money is counted.','Open "Raseed" to print or download the receipt.'],['"وصولی" کھولیں۔','ڈونر ڈھونڈیں (سرچ میں نام لکھیں)۔','"وصول" دبائیں - رقم گن لی جاتی ہے۔','رسید پرنٹ یا ڈاؤن لوڈ کے لیے "رسید" کھولیں۔']],
+ ['Someone gave a one-time donation','کسی نے ایک دفعہ عطیہ دیا',['On the Dashboard find "Temporary donation".','Type the name - if he is a monthly donor, pick him from the list.','Write the amount and date.','Press Save (or Save + receipt).'],['ڈیش بورڈ پر "عارضی عطیہ" والا حصہ دیکھیں۔','نام لکھیں - اگر ماہانہ ڈونر ہے تو فہرست سے چن لیں۔','رقم اور تاریخ لکھیں۔','محفوظ کریں (یا محفوظ + رسید) دبائیں۔']],
+ ['Write an expense with its bill','خرچ اس کے بل کے ساتھ لکھیں',['Dashboard: "Add entry", Type = Expense.','Choose the category, write amount and date.','Attach the bill photo (camera or gallery).','Press "Add entry". No bill? Choose "No bill".'],['ڈیش بورڈ: "اندراج کریں"، قسم = خرچ۔','قسم چنیں، رقم اور تاریخ لکھیں۔','بل کی تصویر لگائیں (کیمرہ یا گیلری)۔','"اندراج کریں" دبائیں۔ بل نہیں؟ "بل نہیں ہے" چنیں۔']],
+ ['Write the Juma collection','جمعہ کلیکشن لکھیں',['Dashboard: "Add entry", Type = Income.','Category: "Juma collection".','Date must be a Friday; write the amount.','Press "Add entry". No receipt is made for it.'],['ڈیش بورڈ: "اندراج کریں"، قسم = آمدنی۔','قسم: "جمعہ کلیکشن"۔','تاریخ جمعہ کی ہو؛ رقم لکھیں۔','"اندراج کریں" دبائیں۔ اس کی رسید نہیں بنتی۔']],
+ ['Change an expense (name, amount, date)','خرچ بدلیں (نام، رقم، تاریخ)',['Dashboard: go down to the ledger.','Press "Edit" next to the entry (only entries without a receipt).','Change and press Save. Everyone is told about the change.'],['ڈیش بورڈ: نیچے کھاتے تک جائیں۔','اندراج کے ساتھ "بدلیں" دبائیں (صرف بغیر رسید والے)۔','بدل کر محفوظ کریں۔ سب کو اطلاع ملتی ہے۔']],
+ ['Print or download receipts','رسیدیں پرنٹ یا ڈاؤن لوڈ کریں',['Open "Raseed".','Tick the receipts (or "Print all this month").','Press Print or PDF and type your password once.','A second print is marked DUPLICATE.'],['"رسید" کھولیں۔','رسیدیں ٹک کریں (یا "اس مہینے کی سب پرنٹ")۔','پرنٹ یا پی ڈی ایف دبائیں اور ایک بار پاس ورڈ لکھیں۔','دوسری بار پرنٹ پر DUPLICATE لکھا آتا ہے۔']],
+ ['Month sheet (PDF) and who collected how much','مہینے کا خلاصہ (پی ڈی ایف) اور کس نے کتنا جمع کیا',['Open "Month sheet".','Pick the month with ‹ ›.','"Download PDF" or "Print".','Click a person\'s name to see everything they did, A to Z.'],['"خلاصہ" کھولیں۔','‹ › سے مہینہ چنیں۔','"پی ڈی ایف ڈاؤن لوڈ" یا "پرنٹ"۔','کسی بندے کے نام پر کلک کریں: اس کا سب کچھ شروع سے آخر تک۔']],
+ ['See one day, or search','ایک دن دیکھیں، یا تلاش کریں',['Open "Daily" and click a date.','Or on the Dashboard type in search: today, yesterday, 12 dec, a receipt number or a name.','Click a suggestion to open it.'],['"روزانہ" کھولیں اور تاریخ پر کلک کریں۔','یا ڈیش بورڈ کی تلاش میں لکھیں: آج، کل، 12 dec، رسید نمبر یا نام۔','تجویز پر کلک کریں۔']],
+ ['Who did what (Activity)','کس نے کیا کیا (سرگرمی)',['Open "Activity".','Pick a person or a day.','Click any line to see every detail.'],['"سرگرمی" کھولیں۔','بندہ یا دن چنیں۔','کسی بھی لائن پر کلک کریں: پوری تفصیل۔']],
+];
+
 
 
 
@@ -2673,6 +2695,57 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
   }
   new MutationObserver(eye).observe(document.body,{childList:true,subtree:true});
   eye();
+})();
+</script>
+<!-- ===== motion (same feel as the apps): theme wipe, number roll, toast stack + check, press squash, magnetic buttons, tilt, origin-aware popups, button-to-progress, search expand, nav pill glide. Off with "reduce motion". ===== -->
+<style id="hud-fx">
+@media (prefers-reduced-motion:no-preference){
+  .btn,button,.logout-btn{transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .2s}
+  .btn:active,button:active,.logout-btn:active{transform:scale(.94)!important}
+  input[type=checkbox]{transition:transform .15s}input[type=checkbox]:active{transform:scale(.78)}
+  #toastBox .toast{animation:fxToastIn .35s cubic-bezier(.2,1.4,.4,1);transition:transform .25s,opacity .25s;display:flex;align-items:center;gap:8px}
+  #toastBox .toast:not(:last-child){transform:scale(.93);opacity:.8}
+  @keyframes fxToastIn{from{transform:translateY(24px) scale(.8);opacity:0}to{transform:none;opacity:1}}
+  .fxcheck{width:18px;height:18px;flex:none}.fxcheck path{stroke-dasharray:24;stroke-dashoffset:24;animation:fxDraw .45s .1s ease-out forwards}
+  @keyframes fxDraw{to{stroke-dashoffset:0}}
+  .fxpop{animation:fxPop .28s cubic-bezier(.2,1.3,.4,1)}@keyframes fxPop{from{transform:scale(.55);opacity:0}to{transform:none;opacity:1}}
+  #fsIn,#mrzQ,#raseedSearch,#actQIn{transition:box-shadow .25s,transform .25s}
+  #fsIn:focus,#mrzQ:focus,#raseedSearch:focus,#actQIn:focus{transform:scale(1.02);box-shadow:0 0 0 3px var(--gold-soft,rgba(201,162,75,.3)),0 10px 28px rgba(0,0,0,.25)}
+  .fxbusy{position:relative;color:transparent!important}.fxbusy::after{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;border:2px solid currentColor;border-color:var(--btnt,#fff) transparent var(--btnt,#fff) transparent;border-radius:50%;animation:fxSpin .7s linear infinite}
+  @keyframes fxSpin{to{transform:rotate(360deg)}}
+  #navList{position:relative}.fxpill{position:absolute;bottom:2px;height:3px;border-radius:3px;background:var(--gold,#c9a24b);transition:left .35s cubic-bezier(.3,1.4,.5,1),width .35s cubic-bezier(.3,1.4,.5,1);pointer-events:none}
+  .stat,.khbox{transition:transform .2s ease-out;transform-style:preserve-3d}
+  ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+}
+</style>
+<script>
+(function(){
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var px=innerWidth/2, py=0, fine=matchMedia('(pointer:fine)').matches;
+  addEventListener('pointerdown',function(e){ px=e.clientX; py=e.clientY; },true);
+  // dark mode wipe: the new theme grows in a circle from where you tapped
+  if(typeof window.setTheme==='function'&&document.startViewTransition){ var st=window.setTheme; window.setTheme=function(t){ var x=px,y=py,r=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)); var vt=document.startViewTransition(function(){ st(t); }); vt.ready.then(function(){ document.documentElement.animate({clipPath:['circle(0 at '+x+'px '+y+'px)','circle('+r+'px at '+x+'px '+y+'px)']},{duration:550,easing:'cubic-bezier(.4,0,.2,1)',pseudoElement:'::view-transition-new(root)'}); }).catch(function(){}); }; }
+  // number roll: big figures count up to their new value
+  function num(s){ var m=String(s).replace(/,/g,'').match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):null; }
+  function roll(el){ var txt=el.textContent, to=num(txt); if(to===null||el.dataset.fxv===txt) return; var from=el.dataset.fxn?parseFloat(el.dataset.fxn):0; el.dataset.fxn=to; if(from===to){ el.dataset.fxv=txt; return; }
+    var t0=performance.now(), d=650; (function step(t){ var k=Math.min(1,(t-t0)/d), e=1-Math.pow(1-k,3), v=Math.round(from+(to-from)*e); el.textContent=txt.replace(/-?[\d,]+(\.\d+)?/, v.toLocaleString('en-US')); el.dataset.fxv=el.textContent; if(k<1) requestAnimationFrame(step); else { el.textContent=txt; el.dataset.fxv=txt; } })(t0); }
+  // toast: drawn check on success toasts
+  function decorateToast(n){ if(!n.classList||!n.classList.contains('toast')||n.classList.contains('err')||n.querySelector('.fxcheck')) return; n.insertAdjacentHTML('afterbegin','<svg class="fxcheck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'); }
+  // popups open from where you tapped
+  function popup(n){ if(!(n instanceof HTMLElement)) return; var s=n.style; if(s.position==='fixed'&&/rgba\(0, ?0, ?0/.test(s.background||s.backgroundColor||'')){ var c=n.firstElementChild; if(c){ var r=c.getBoundingClientRect(); c.style.transformOrigin=(px-r.left)+'px '+(py-r.top)+'px'; c.classList.add('fxpop'); } } }
+  // nav pill glides to the chosen tab
+  function pill(){ var nl=document.getElementById('navList'); if(!nl) return; var a=nl.querySelector('button.active'); var p=nl.querySelector('.fxpill'); if(!a){ if(p) p.style.width='0'; return; } if(!p){ p=document.createElement('div'); p.className='fxpill'; nl.appendChild(p); } p.style.left=a.offsetLeft+8+'px'; p.style.width=Math.max(0,a.offsetWidth-16)+'px'; p.style.top=(a.offsetTop+a.offsetHeight-3)+'px'; p.style.bottom='auto'; }
+  var lastPill=null;
+  function sweep(root){ (root.querySelectorAll?root:document).querySelectorAll('.stat .num, .khbox b').forEach(roll); }
+  new MutationObserver(function(ms){ var nav=false; ms.forEach(function(m){ m.addedNodes.forEach(function(n){ if(n.nodeType!==1) return; decorateToast(n); popup(n); if(n.querySelectorAll) sweep(n); if(n.id==='navList'||(n.closest&&n.closest('#navList'))) nav=true; }); if(m.target&&m.target.id==='navList') nav=true; }); if(nav) requestAnimationFrame(pill); }).observe(document.body,{childList:true,subtree:true});
+  addEventListener('resize',pill); setTimeout(function(){ pill(); sweep(document); },300);
+  // button to progress: a button that goes "disabled" right after a tap shows a spinner until it is free again
+  document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('button.btn'); if(!b) return; setTimeout(function(){ if(b.disabled&&b.isConnected){ b.classList.add('fxbusy'); var o=new MutationObserver(function(){ if(!b.disabled){ b.classList.remove('fxbusy'); o.disconnect(); } }); o.observe(b,{attributes:true,attributeFilter:['disabled']}); } },120); },true);
+  if(!fine) return;
+  // magnetic buttons and a little tilt on figures (mouse only)
+  document.addEventListener('pointermove',function(e){ var b=e.target.closest&&e.target.closest('.btn'); if(b){ var r=b.getBoundingClientRect(); b.style.transform='translate('+((e.clientX-r.left-r.width/2)/r.width*6)+'px,'+((e.clientY-r.top-r.height/2)/r.height*5)+'px)'; }
+    var s=e.target.closest&&e.target.closest('.stat,.khbox'); if(s){ var q=s.getBoundingClientRect(); s.style.transform='perspective(600px) rotateX('+(-(e.clientY-q.top-q.height/2)/q.height*6)+'deg) rotateY('+((e.clientX-q.left-q.width/2)/q.width*6)+'deg)'; } });
+  document.addEventListener('pointerout',function(e){ var b=e.target.closest&&e.target.closest('.btn,.stat,.khbox'); if(b&&!b.contains(e.relatedTarget)) b.style.transform=''; });
 })();
 </script>
 </body>
