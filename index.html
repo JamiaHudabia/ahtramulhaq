@@ -421,7 +421,7 @@ const PERMS=[['view_finance','See Dashboard, Roz Namcha and Totals','ڈیش بو
  ['raseed_view','See Raseed list','رسیدوں کی فہرست دیکھنا'],['raseed_issue','Issue new Raseed','نئی رسید جاری کرنا'],['raseed_edit','Edit Raseed','رسید میں ترمیم کرنا'],['settings','Change Settings (receipt number, messages)','سیٹنگز بدلنا (رسید نمبر، پیغام)'],['activity_view','See Activity (who collected what, logins)','سرگرمی دیکھنا (کس نے کیا وصول کیا، لاگ ان)'],['notify','Get notifications (collections, staff going out)','نوٹیفکیشن ملیں (وصولی، عملے کا باہر جانا)'],['fees_view','See madrassa fees','مدرسے کی فیس دیکھنا'],['fees_edit','Edit fees / mark fees paid','فیس بدلنا / فیس ادا درج کرنا'],['staff_view','See staff attendance & outings','عملے کی حاضری اور باہر جانا دیکھنا']];
 const PERM_DEFAULT={wasooli_view:true,wasooli_mark:true,raseed_view:true,raseed_issue:true};
 let financeView='dashboard';
-let lang=(function(){try{return localStorage.getItem('hud_lang')==='ur'?'ur':'en'}catch(e){return 'en'}})();
+let lang=(function(){try{const s=localStorage.getItem('hud_lang'); if(s==='ur'||s==='en') return s; const tz=((Intl.DateTimeFormat().resolvedOptions()||{}).timeZone)||'', nl=(navigator.language||'').toLowerCase(); return (tz==='Asia/Karachi'||nl.indexOf('ur')===0)?'ur':'en'}catch(e){return 'en'}})();   // first visit: Pakistan = Urdu
 let wInit=false, wMonth='', wView='board', wBoard=[], wBoardKey=null, wLoading=false, wSearch='', wDonors=[], wDonorsLoaded=false, wEditId=null;
 let finance=[];
 let roznamchaType='income', roznamchaPrintMode=false, roznamchaEditRows=null, roznamchaPrintLang='en';
