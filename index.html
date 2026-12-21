@@ -412,7 +412,8 @@ async function mfaInject(host,getU,getP,after){
 let financeOK=false, financeUser=null, financePass=null;
 let finSetupNeeded=false;
 let finRole='finance', finSuper=false, colCreds=null, fperms={}, colList=null, colLoading=false, colOpen=null;
-function can(k){ return finRole==='finance' || !!fperms[k]; }
+// a collector may take money in, never take it back out (no delete / edit / not-received / fee cancel) - the server refuses it too
+function can(k){ return finRole==='finance' || (!!fperms[k] && k!=='delete_entry' && k!=='raseed_edit'); }
 const VIEW_PERM={dashboard:'view_finance',wasooli:'wasooli_view',raseed:'raseed_view',roznamcha:'view_finance',totals:'view_finance',khulasa:'view_finance',rozana:'view_finance',activity:'activity_view',fees:'fees_view',staff:'staff_view'};
 function allowedViews(){ if(finRole==='collector'&&fperms.viewer) return ['khulasa']; const v=['dashboard','wasooli','raseed','roznamcha','rozana','totals','khulasa','activity','fees','staff'].filter(v=>can(VIEW_PERM[v])); return v.length?v.concat(['madad']):v; }
 const PERMS=[['view_finance','See Dashboard, Roz Namcha and Totals','ڈیش بورڈ، روزنامچہ اور کل حساب دیکھنا'],['add_entry','Add income / expense entries','آمدنی / خرچ کا اندراج کرنا'],['delete_entry','Delete entries and receipts','اندراج اور رسیدیں حذف کرنا'],
@@ -1433,7 +1434,7 @@ function toAscii(v){ return String(v==null?'':v).replace(/[٠-٩]/g,c=>String(c.
 function wRs(n){ const x=Number(n||0).toLocaleString(); return lang==='ur' ? x+' روپے' : 'Rs '+x; }
 function curMonthPK(){ return todayPK().slice(0,7); }
 function shiftMonth(m,d){ let y=+m.slice(0,4), mo=+m.slice(5,7)+d; while(mo<1){mo+=12;y--} while(mo>12){mo-=12;y++} return y+'-'+String(mo).padStart(2,'0'); }
-function wErr(e){ const m=String((e&&e.message)||e), L=WL(); const k=['invalid_receipt_no','invalid_input','invalid_amount','invalid_contact','donor_exists','invalid_month','donor_inactive','not_found','has_receipts','forbidden','unauthorized'].find(x=>m.includes(x)); return k?(k==='forbidden'?(lang==='ur'?'اس اکاؤنٹ کو اس کام کی اجازت نہیں۔':'This account is not allowed to do this.'):L['e_'+k]):L.e_default; }
+function wErr(e){ const m=String((e&&e.message)||e), L=WL(); if(m.includes('admin_only')) return (lang==='ur'?'یہ کام صرف ایڈمن کر سکتا ہے۔':'Only an admin can do this.'); const k=['invalid_receipt_no','invalid_input','invalid_amount','invalid_contact','donor_exists','invalid_month','donor_inactive','not_found','has_receipts','forbidden','unauthorized'].find(x=>m.includes(x)); return k?(k==='forbidden'?(lang==='ur'?'اس اکاؤنٹ کو اس کام کی اجازت نہیں۔':'This account is not allowed to do this.'):L['e_'+k]):L.e_default; }
 function wToast(msg,kind){ let c=el('wToasts'); if(!c){ c=document.createElement('div'); c.id='wToasts'; document.body.appendChild(c); } const t=document.createElement('div'); t.className='wtoast'+(kind==='err'?' err':''); t.textContent=msg; c.appendChild(t); setTimeout(()=>{ t.style.transition='opacity .4s'; t.style.opacity=0; setTimeout(()=>t.remove(),450); },2600); }
 
 async function loadBoard(){
@@ -1490,6 +1491,7 @@ function refreshBoardParts(){ const a=el('wbSummary'), b=el('wbList'); if(a) a.i
 
 async function setReceived(id,value){
   const L=WL(), d=wBoard.find(x=>x.id===id); if(!d||d.busy||d.received===value) return;
+  if(!value && finRole!=='finance'){ wToast((lang==='ur'?'یہ کام صرف ایڈمن کر سکتا ہے۔':'Only an admin can do this.'),'err'); return; }
   if(!value && !confirm(L.confirmCancel.replace('{no}',d.no||'').replace('{name}',d.name))) return;
   let win=null; if(value && wAuto() && d.contact){ try{ win=window.open('about:blank','_blank'); }catch(e){ win=null; } }
   d.busy=true; const prev={received:d.received,no:d.no}; d.received=value; refreshBoardParts();
@@ -2387,7 +2389,7 @@ function feesPaint(){ const root=document.getElementById('feesRoot'); if(!root) 
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
       ${canE&&!r.r_free&&r.r_fee>0&&!r.r_paid?`<button class="btn small fsPay" data-id="${r.r_student}" style="margin:0;">${fsX('Mark paid','ادا کریں')}</button>`:''}
       ${canE&&!r.r_free&&r.r_fee>0&&!r.r_paid&&r.r_due_n>1?`<button class="btn small fsPayAll" data-id="${r.r_student}" style="margin:0;">${fsX('Pay all due ('+r.r_due_n+')','تمام باقی ('+r.r_due_n+') ادا')}</button>`:''}
-      ${canE&&r.r_paid?`<button class="btn small fsUndo" data-id="${r.r_student}" ${FSBTN2}>${fsX('Undo paid','ادائیگی منسوخ')}</button>`:''}
+      ${canE&&r.r_paid&&finRole==='finance'?`<button class="btn small fsUndo" data-id="${r.r_student}" ${FSBTN2}>${fsX('Undo paid','ادائیگی منسوخ')}</button>`:''}
       ${wa?`<a class="btn small fsWa" data-id="${r.r_student}" href="${wa}" target="_blank" rel="noopener" style="margin:0;text-decoration:none;">📲 ${fsX('Remind','یاد دہانی')}${F.rem[r.r_student]?' ✓':''}</a>`:''}
       ${canE?`<button class="btn small fsEdit" data-id="${r.r_student}" ${FSBTN2}>✎ ${fsX('Fee / Free','فیس / مفت')}</button>`:''}
       <button class="btn small fsHist" data-id="${r.r_student}" ${FSBTN2}>${fsX('History','تفصیل')}</button></div><div class="fsBox" id="fsBox-${r.r_student}"></div></div>`; };
@@ -2513,6 +2515,7 @@ function finPolish(){
 // ===================== MY LOGIN + RESET HELPERS =====================
 function finErrMsg(e){
   const m=String((e&&e.message)||e), u=lang==='ur';
+  if(m.includes('admin_only')) return (lang==='ur'?'یہ کام صرف ایڈمن کر سکتا ہے۔':'Only an admin can do this.');
   const M={username_taken:u?'یہ یوزر نیم پہلے سے استعمال میں ہے۔':'This username is already used.',invalid_username:u?'یوزر نیم 3 سے 30 حروف/ہندسے/فاصلہ، . یا _ ہو۔':'Username must be 3–30 letters, numbers, spaces, . or _',weak_password:u?'پاس ورڈ 8 سے 72 حروف کا ہو اور یوزر نیم جیسا نہ ہو۔':'Password must be 8–72 characters and not the same as the username.',unauthorized:u?'موجودہ یوزر نیم یا پاس ورڈ غلط ہے۔':'Wrong username or password.'};
   for(const k in M){ if(m.includes(k)) return M[k]; } return m;
 }
@@ -2798,7 +2801,7 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
     }
     return `<h2 class="page-title">${C('QR wasooli','کیو آر وصولی')}</h2><div class="card"><div style="font-size:20px;font-weight:800;color:${col};margin-bottom:8px">${msg}</div>${body}
       ${wa?`<a class="btn secondary" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="qsNext">${C('Scan the next QR','اگلا کیو آر')}</button>${s==='done'&&!und?`<button class="btn secondary" id="qsUndo" style="color:var(--bad)">${C('Done by mistake? Take back','غلطی سے ہوا؟ واپس لیں')}</button>`:''}</div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="qsNext">${C('Scan the next QR','اگلا کیو آر')}</button>${s==='done'&&!und&&finRole==='finance'?`<button class="btn secondary" id="qsUndo" style="color:var(--bad)">${C('Done by mistake? Take back','غلطی سے ہوا؟ واپس لیں')}</button>`:''}</div></div>`;
   }
   async function found(text){
     if(st.busy) return; st.busy=true; stop();
