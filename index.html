@@ -2198,6 +2198,11 @@ function fsHits(q){
   if(/^\d+$/.test(low)) receipts.filter(r=>String(r.no)===low).forEach(r=>hits.push({t:'#'+r.no+' · '+(r.name||''),s:'Rs '+khMoney(r.amount)+' · '+r.date,go:()=>{ financeView='raseed'; raseedView='list'; raseedSearch=String(r.no); render(); renderNav(); }}));
   if(!day&&!/^\d+$/.test(low)){
     (allDonors||[]).filter(d=>String(d.name||'').toLowerCase().includes(low)||String(d.name_ur||'').includes(q)).slice(0,6).forEach(d=>hits.push({t:d.name,s:C2('Donor','ڈونر'),go:()=>{ financeView='raseed'; raseedView='list'; raseedSearch=d.name; render(); renderNav(); }}));
+    // madrassa children (fees): a click opens Fees showing that child
+    if(can('fees_view')&&typeof FSS!=='undefined'){ const fb=FSS.f.board;
+      if(!fb&&!fsHits._ld){ fsHits._ld=1; FSS.f.month=FSS.f.month||fsMonthNow(); fsCall('fee_board',{p_month:FSS.f.month}).then(r=>{ if(!r.error){ FSS.f.board=r.data||[]; const i=el('fsIn'); if(i) i.dispatchEvent(new Event('input')); } }); }
+      (fb||[]).filter(b=>(String(b.r_name||'')+' '+(b.r_name_ur||'')+' '+(b.r_guardian||'')).toLowerCase().includes(low)||String(b.r_roll)===low).slice(0,8).forEach(b=>hits.push({t:'#'+b.r_roll+' '+b.r_name+' ('+C2('fees','فیس')+')',s:b.r_cls+' · '+(b.r_free?C2('free','معاف'):b.r_paid?C2('paid this month','اس مہینے ادا'):C2('due ','باقی ')+'Rs '+khMoney(b.r_fee)),go:()=>{ FSS.f.q=b.r_name; financeView='fees'; render(); renderNav(); }}));
+    }
     finance.filter(f=>String(f.category||'').toLowerCase().includes(low)||String(f.note||'').toLowerCase().includes(low)).slice(0,8).forEach(f=>hits.push({t:(f.note||f.category)+' · Rs '+khMoney(f.amount),s:f.date+' · '+(f.type==='income'?C2('came in','آیا'):C2('went out','گیا')),go:()=>{ financeView='rozana'; rzState.day=f.date; rzState.book=null; render(); renderNav(); }}));
   }
   return hits.slice(0,14);
