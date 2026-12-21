@@ -2748,5 +2748,88 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
   document.addEventListener('pointerout',function(e){ var b=e.target.closest&&e.target.closest('.btn,.stat,.khbox'); if(b&&!b.contains(e.relatedTarget)) b.style.transform=''; });
 })();
 </script>
+<script>
+/* QR wasooli (same as the finance app): scan the QR on a donor's raseed or a child's QR card;
+   the server (fin_scan) marks this month received at once and returns the donor's / child's details. */
+(function(){
+  const C=(en,ur)=>lang==='ur'?ur:en;
+  const ok=()=>financeOK && !(finRole==='collector'&&fperms.viewer) && (can('wasooli_mark')||can('fees_edit'));
+  let st={stream:null,timer:null,res:null,err:'',busy:false,undone:false};
+  const _av=allowedViews; allowedViews=function(){ const v=_av.apply(this,arguments); if(ok()&&!v.includes('scan')) v.splice(1,0,'scan'); return v; };
+  const _nav=renderNav; renderNav=function(){
+    _nav.apply(this,arguments);
+    if(!ok()) return;
+    const b=document.createElement('button'); b.dataset.fv='scan'; b.className=financeView==='scan'?'active':''; b.textContent=C('QR wasooli','کیو آر وصولی');
+    b.onclick=()=>{ financeView='scan'; render(); renderNav(); };
+    const list=el('navList'); list.insertBefore(b, list.children[1]||null);
+  };
+  function stop(){ if(st.timer){ clearInterval(st.timer); st.timer=null; } if(st.stream){ st.stream.getTracks().forEach(t=>t.stop()); st.stream=null; } }
+  const _render=render; render=function(){
+    if(financeView!=='scan'){ stop(); return _render.apply(this,arguments); }
+    if(!financeOK||!ok()){ financeView='dashboard'; return _render.apply(this,arguments); }
+    el('navList').style.display='flex';
+    el('pageRoot').innerHTML=page();
+    bind();
+  };
+  const rs=v=>'Rs '+Math.round(+v||0).toLocaleString('en-US');
+  function page(){
+    const r=st.res;
+    if(!r) return `<h2 class="page-title">${C('QR wasooli','کیو آر وصولی')}</h2><p class="page-sub">${C("Hold the QR of a raseed or a child's card in front of the camera. This month is marked received at once.",'رسید یا بچے کے کارڈ کا کیو آر کیمرے کے سامنے رکھیں۔ اس مہینے کی رقم فوراً وصول لکھ دی جائے گی۔')}</p>
+      <div class="card">${st.err?`<p style="color:var(--bad);font-weight:700">${esc(st.err)}</p>`:''}<video id="qsV" playsinline muted style="width:100%;max-height:60vh;border-radius:12px;background:#000"></video><canvas id="qsC" style="display:none"></canvas>
+      <button class="btn" id="qsStart" style="margin-top:10px">${C('Start camera','کیمرہ چلائیں')}</button></div>`;
+    const s=r.status, und=st.undone;
+    const [msg,col]= und?[C('Taken back (not received any more)','واپس لے لیا گیا'),'var(--bad)']: s==='done'?[C('✓ Received','✓ وصول ہو گیا'),'var(--ok)']: s==='already'?[C('Already received this month','اس مہینے کا پہلے ہی وصول ہو چکا'),'#b8860b']:
+      s==='not_monthly'?[C('Not a monthly donor. Write it as a one-time donation.','یہ ماہانہ ڈونر نہیں۔ وقتی عطیہ سے لکھیں۔'),'#b8860b']: s==='inactive'?[C('This donor is switched off.','یہ ڈونر بند ہے۔'),'var(--bad)']:
+      s==='free'?[C("This child's fee is waived.",'اس بچے کی فیس معاف ہے۔'),'#b8860b']: s==='no_fee'?[C('No fee is set for this child.','اس بچے کی فیس مقرر نہیں۔'),'var(--bad)']:[s,'inherit'];
+    let body='', wa='';
+    if(r.kind==='donor'){ const d=r.donor||{}, rec=r.receipt;
+      body=`<h3 style="margin:0">${esc(d.name||'')}</h3>${d.name_ur?`<div>${esc(d.name_ur)}</div>`:''}${d.monthly?`<p>${C('Monthly','ماہانہ')}: ${rs(d.monthly)}</p>`:''}`+
+        (rec?`<p style="color:var(--ok);font-weight:700">${C('Raseed','رسید')} #${esc(rec.no)} · ${rs(rec.amount)} · ${esc((rec.covers&&rec.covers.length?rec.covers.join(', '):rec.for_month)||'')}</p>`:'')+
+        ((r.unpaid||[]).length?`<p style="color:var(--bad)">${C('Months still due','باقی مہینے')}: ${esc(r.unpaid.join(', '))}</p>`:'')+`<p>${C('Given this year','اس سال کل')}: ${rs(r.year_total)}</p>`+
+        ((r.recent||[]).length?`<div style="font-size:13px">${r.recent.map(x=>`#${esc(x.no)} · ${esc(x.date)} · ${esc(x.for_month||x.category||'')} · ${rs(x.amount)}`).join('<br>')}</div>`:'');
+      const ph=String(d.contact||'').split(/[,;\/]/)[0].replace(/\D/g,'');
+      if(ph&&s==='done'&&!und) wa=`https://wa.me/${ph.replace(/^0/,'92')}?text=${encodeURIComponent(`Assalamu Alaikum ${d.name}. Aap ka mahana chanda ${rs(rec&&rec.amount)} (raseed #${rec?rec.no:''}) wasool ho gaya. JazakAllah khair. Jamia Masjid Hudabia`)}`;
+    } else { const k=r.student||{}, f=r.fee||{};
+      body=`<h3 style="margin:0">${esc(k.name||'')}</h3>${k.name_ur?`<div>${esc(k.name_ur)}</div>`:''}<p>Roll ${esc(k.roll)} · ${esc(k.cls||'')}${k.guardian?' · '+esc(k.guardian):''}</p>${f.monthly?`<p>${C('Monthly fee','ماہانہ فیس')}: ${rs(f.monthly)}</p>`:''}`+
+        (f.no?`<p style="color:var(--ok);font-weight:700">${C('Raseed','رسید')} #${esc(f.no)} · ${rs(f.paid)} · ${esc(f.paid_on||'')}</p>`:'')+
+        `<p>${(r.months||[]).map(m=>`<span style="margin-inline-end:8px;color:${m.paid?'var(--ok)':'var(--bad)'}">${esc(m.month)} ${m.paid?'✓':'✗'}</span>`).join('')}</p>`;
+      const ph=String(k.contact||'').split(/[,;\/]/)[0].replace(/\D/g,'');
+      if(ph&&s==='done'&&!und) wa=`https://wa.me/${ph.replace(/^0/,'92')}?text=${encodeURIComponent(`Assalamu Alaikum. ${k.name} (Roll ${k.roll}) ki ${r.month} ki fee ${rs(f.paid)} wasool ho gayi (raseed #${f.no}). JazakAllah. Jamia Masjid Hudabia`)}`;
+    }
+    return `<h2 class="page-title">${C('QR wasooli','کیو آر وصولی')}</h2><div class="card"><div style="font-size:20px;font-weight:800;color:${col};margin-bottom:8px">${msg}</div>${body}
+      ${wa?`<a class="btn secondary" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="qsNext">${C('Scan the next QR','اگلا کیو آر')}</button>${s==='done'&&!und?`<button class="btn secondary" id="qsUndo" style="color:var(--bad)">${C('Done by mistake? Take back','غلطی سے ہوا؟ واپس لیں')}</button>`:''}</div></div>`;
+  }
+  async function found(text){
+    if(st.busy) return; st.busy=true; stop();
+    try{ const {data,error}=await sb.rpc('fin_scan',{p_username:financeUser,p_password:financePass,p_text:text}); if(error) throw error; st.res=data; st.err=''; st.undone=false; }
+    catch(e){ const m=(e&&e.message)||''; st.res=null; st.err=/unknown_code/.test(m)?C('This is not our raseed or card QR.','یہ ہماری رسید یا کارڈ کا کیو آر نہیں۔'):/not_found/.test(m)?C('No donor or child found for this QR.','اس کیو آر کا کوئی ڈونر یا بچہ نہیں ملا۔'):/forbidden|unauthorized/.test(m)?C('This account may not mark received.','اس اکاؤنٹ کو وصولی کی اجازت نہیں۔'):m; }
+    st.busy=false; render();
+  }
+  async function start(){
+    const v=el('qsV'), c=el('qsC'); if(!v) return;
+    try{ st.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); }catch(e){ st.err=C('Camera not allowed.','کیمرے کی اجازت نہیں ملی۔'); render(); return; }
+    v.srcObject=st.stream; await v.play();
+    let det=null; if('BarcodeDetector' in window){ try{ det=new BarcodeDetector({formats:['qr_code']}); }catch(e){ det=null; } }
+    if(!det&&!window.jsQR){ await new Promise(r=>{ const sc=document.createElement('script'); sc.src='../vendor-jsqr.js'; sc.onload=r; sc.onerror=r; document.head.appendChild(sc); }); }
+    st.timer=setInterval(async()=>{
+      if(!v.videoWidth||st.busy) return;
+      let text=null;
+      if(det){ try{ const r=await det.detect(v); if(r&&r[0]) text=r[0].rawValue; }catch(e){} }
+      else if(window.jsQR){ const w=Math.min(640,v.videoWidth), h=Math.round(v.videoHeight*w/v.videoWidth); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(v,0,0,w,h); const q=window.jsQR(x.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'}); if(q) text=q.data; }
+      if(text) found(text);
+    },300);
+  }
+  function bind(){
+    const s=el('qsStart'); if(s) s.onclick=()=>{ s.style.display='none'; start(); };
+    const n=el('qsNext'); if(n) n.onclick=()=>{ st.res=null; st.err=''; render(); setTimeout(()=>{ const b=el('qsStart'); if(b){ b.style.display='none'; start(); } },50); };
+    const u=el('qsUndo'); if(u) u.onclick=async()=>{ const r=st.res; u.disabled=true;
+      try{ const a=r.kind==='donor'?['set_monthly_received',{p_donor_id:r.donor.id,p_month:r.month,p_received:false}]:['fee_mark',{p_student:r.student.id,p_month:r.month,p_paid:false}];
+        const {error}=await sb.rpc(a[0],Object.assign({p_username:financeUser,p_password:financePass},a[1])); if(error) throw error; st.undone=true; render(); }
+      catch(e){ alert((e&&e.message)||e); u.disabled=false; } };
+  }
+})();
+</script>
+
 </body>
 </html>
