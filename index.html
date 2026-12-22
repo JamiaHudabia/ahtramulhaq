@@ -1003,7 +1003,7 @@ function renderSheet(){
   const list=receiptSheet||[]; let pages='';
   for(let i=0;i<list.length;i+=4) pages+=`<div class="mini-sheet">${list.slice(i,i+4).map(miniRaseed).join('')}</div>`;
   return `<h2 class="page-title noprint">Print 4 per page</h2>
-  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn secondary small" id="shLang">${slipLang==='ur'?'Print in English':'اردو میں پرنٹ'}</button><button class="btn small" id="shPrint">Print</button><button class="btn small" id="shDl" style="background:var(--gold,#b8892b);">⬇ Download PDF</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div><div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>${pages}`;
+  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><button class="btn secondary small" id="shBack">← Back</button><button class="btn secondary small" id="shLang">${slipLang==='ur'?'Print in English':'اردو میں پرنٹ'}</button><button class="btn small" id="shPhoto">📷 ${lang==='ur'?'تصویر بھیجیں':'Send as photo'}</button><button class="btn small" id="shPrint">Print</button><button class="btn small" id="shDl" style="background:var(--gold,#b8892b);">⬇ Download PDF</button><span style="font-size:13px;color:var(--muted);">${list.length} receipt(s) · ${Math.ceil(list.length/4)} page(s)</span></div><div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>${pages}`;
 }
 function drawSheetQR(){
   if(!receiptSheet||!window.QRCode) return;
@@ -1107,12 +1107,26 @@ function renderReceiptPrint(r){
     ${r.donorId&&can('raseed_issue')?`<button class="btn secondary small" id="rcNameUr" title="Edit Urdu name">✎ ${esc(r.nameUr||romanToUrdu(r.name))}</button>`:''}
     ${(!r.counted&&!r.cancelled&&(can('wasooli_mark')||can('add_entry')))?`<button class="btn secondary small" id="rcCount">Mark as received</button>`:''}
     ${r.counted?'<span class="chip ok">Received</span>':'<span class="chip bad">Not received yet</span>'}
+    ${r.cancelled?'':`<button class="btn small" id="rcPhoto">📷 ${lang==='ur'?'تصویر بھیجیں (واٹس ایپ)':'Send as photo (WhatsApp)'}</button>`}
     <button class="btn small" id="rcDl" style="background:var(--gold,#b8892b);">⬇ Download PDF</button> <button class="btn small" id="rcPrint">${(printCounts[r.id]||0)>0?'Print again 🔒':'Print'}</button>${(printCounts[r.id]||0)>0?`<span class="chip">Printed ×${printCounts[r.id]}</span>`:''}
     ${has?`<button class="btn secondary small" id="rcCopy" data-link="${esc(checkLink(r.code))}">Copy donor link</button>`:''}
     ${has&&wa?`<a class="btn secondary small walink" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:''}
   </div>
   <div class="npmsg">Printing is not authorised. Use the Print button on the page.</div>
   <div id="printArea" class="slipsingle">${slipHTML(r,true)}  </div>`;
+}
+
+/* each raseed as its own photo, ready for WhatsApp (no password and not counted as a print - same as the app) */
+async function slipPhotos(list){
+  list=(list||[]).filter(r=>r&&!r.cancelled); if(!list.length) return;
+  const h=hudPhoto.host(); h.style.width='760px';
+  h.innerHTML=list.map(r=>`<div class="slipsingle" style="box-shadow:none;width:760px;max-width:760px;margin:0">${slipHTML(r,false)}</div>`).join('');
+  h.querySelectorAll('.slipqr[data-code]').forEach(b=>{ if(window.QRCode) new QRCode(b,{text:checkLink(b.dataset.code),width:320,height:320,correctLevel:(QRCode.CorrectLevel||{}).M,colorDark:'#000000',colorLight:'#ffffff'}); });
+  await new Promise(r=>setTimeout(r,150));
+  h.querySelectorAll('.slipqr').forEach(q=>{ if(q.querySelectorAll('canvas,img').length>1){ const c=q.querySelector('canvas'); if(c) c.remove(); const i=q.querySelector('img'); if(i) i.style.display='block'; } });
+  const nos=list.map(r=>r.no).filter(Boolean), wa=list.length===1?waNumber(list[0].contact):'';
+  await hudPhoto.of([...h.children],'Raseed-No'+(nos[0]||'')+(nos.length>1?'-to-'+nos[nos.length-1]:''),2,wa?'https://wa.me/'+wa:'');
+  h.innerHTML='';
 }
 
 function drawReceiptQR(){
@@ -1239,6 +1253,8 @@ function bindRaseedEvents(){
   const shB=el('shBack'); if(shB) shB.onclick=()=>{ receiptSheet=null; render(); };
   const shP=el('shPrint'); if(shP) shP.onclick=()=>{ guardedPrint((receiptSheet||[]).map(x=>x.id)); };
   const shD=el('shDl'); if(shD) shD.onclick=()=>{ guardedPrint((receiptSheet||[]).map(x=>x.id),'file'); };
+  const shF=el('shPhoto'); if(shF) shF.onclick=()=>slipPhotos(receiptSheet||[]);
+  const rcF=el('rcPhoto'); if(rcF) rcF.onclick=()=>{ if(receiptShown) slipPhotos([receiptShown]); };
   const rcPrint=el('rcPrint'); if(rcPrint) rcPrint.onclick=()=>{ if(receiptShown) guardedPrint([receiptShown.id]); };
   const rcDl=el('rcDl'); if(rcDl) rcDl.onclick=()=>{ if(receiptShown) guardedPrint([receiptShown.id],'file'); };
   const toggleLang=()=>{ slipLang=slipLang==='ur'?'en':'ur'; try{ localStorage.setItem('slipLang',slipLang); }catch(e){} render(); };
@@ -1754,7 +1770,7 @@ function bindEvents(){
   const roznCancelPrint = el('roznCancelPrint');
   if(roznCancelPrint) roznCancelPrint.onclick = ()=>{ roznamchaPrintMode=false; render(); };
   const roznDoPrint = el('roznDoPrint');
-  if(roznDoPrint) roznDoPrint.onclick = ()=>{ window.print(); };
+  if(roznDoPrint) roznDoPrint.onclick = ()=>hudPhoto.ask(()=>hudPhoto.of([el('printArea')],'Roz-Namcha',2),()=>window.print());
   document.querySelectorAll('[data-plang]').forEach(b=> b.onclick = ()=>{ roznamchaPrintLang = b.dataset.plang; render(); });
   document.querySelectorAll('#printArea input[data-ri]').forEach(inp=> inp.onchange = ()=>{
     const i = Number(inp.dataset.ri), field = inp.dataset.field;
@@ -2106,7 +2122,7 @@ function renderKhulasa(){
   return `<h2 class="page-title">${C2('Month sheet','مہینے کا خلاصہ')}</h2><p class="page-sub">${fperms.viewer?C2('You can only view. You will be told whenever money comes in or goes out.','آپ صرف دیکھ سکتے ہیں۔ پیسے آنے اور جانے کی اطلاع آپ کو ملتی رہے گی۔'):C2('The whole month on one page','پورا مہینہ ایک صفحے پر')}</p>
   <div class="card"><div style="display:flex;gap:8px;align-items:center;"><button class="btn secondary small" id="khPrev" style="margin:0">‹</button><b style="flex:1;text-align:center;font-size:18px">${esc(fmtMonth(khState.month,ur))}</b><button class="btn secondary small" id="khNext" style="margin:0" ${khState.month>=curMonthPK()?'disabled':''}>›</button></div>
   ${d?`<div class="stat-row" style="margin-top:12px"><div class="stat"><div class="num">Rs ${khMoney(d.in)}</div><div class="lbl">${C2('Total collected','کل وصولی')}</div></div><div class="stat"><div class="num">Rs ${khMoney(d.out)}</div><div class="lbl">${C2('Total expense','کل اخراجات')}</div></div><div class="stat"><div class="num">Rs ${khMoney((+d.prev)+(+d.in)-(+d.out))}</div><div class="lbl">${C2('Total remaining','کل باقی رقم')}</div></div></div>
-  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn small" id="khPdf" style="margin:0">${C2('Download PDF','پی ڈی ایف ڈاؤن لوڈ')}</button><button class="btn secondary small" id="khPrint" style="margin:0">${C2('Print','پرنٹ')}</button></div>`:''}
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn small" id="khPhoto" style="margin:0">📷 ${C2('Photo','تصویر')}</button><button class="btn small" id="khPdf" style="margin:0">${C2('Download PDF','پی ڈی ایف ڈاؤن لوڈ')}</button><button class="btn secondary small" id="khPrint" style="margin:0">${C2('Print','پرنٹ')}</button></div>`:''}
   ${khState.err?`<div class="err">${esc(khState.err)}</div>`:''}</div>
   ${d?`<div class="khwrap">${khSheetHTML(d)}</div><div class="card"><h3>${C2('Who collected how much','کس نے کتنا جمع کیا')}</h3><p class="hint">${C2('Click a name to see that person\'s full record, A to Z.','کسی نام پر کلک کریں: اس کا پورا حساب شروع سے آخر تک۔')}</p>${peopleListHTML(d.people||[],String(d.today||'').startsWith(d.month))}</div>`:(khState.loading?`<div class="card"><div class="empty">${C2('Loading…','لوڈ ہو رہا ہے…')}</div></div>`:'')}`;
 }
@@ -2114,6 +2130,7 @@ function bindKhulasa(){
   const g=id=>el(id);
   if(g('khPrev')) g('khPrev').onclick=()=>{ khState.month=khShift(khState.month,-1); khState.data=null; khLoad(); render(); };
   if(g('khNext')) g('khNext').onclick=()=>{ khState.month=khShift(khState.month,1); khState.data=null; khLoad(); render(); };
+  if(g('khPhoto')) g('khPhoto').onclick=()=>hudPhoto.of([g('khSheet')],'Khulasa-'+khState.month,2);
   if(g('khPrint')) g('khPrint').onclick=()=>{ document.body.classList.add('khprint'); setTimeout(()=>{ window.print(); document.body.classList.remove('khprint'); },50); };
   if(g('khPdf')) g('khPdf').onclick=async()=>{
     const b=g('khPdf'); b.disabled=true;
@@ -2757,17 +2774,17 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
 })();
 </script>
 <script>
-/* QR wasooli (same as the finance app): scan the QR on a donor's raseed or a child's QR card;
-   the server (fin_scan) marks this month received at once and returns the donor's / child's details. */
+/* QR scan (same as the finance app): scan the QR on a donor's raseed or a child's QR card. The scan only SHOWS
+   the details (fin_scan_view writes nothing); the money is written only when "Receive" is pressed. */
 (function(){
   const C=(en,ur)=>lang==='ur'?ur:en;
   const ok=()=>financeOK && !(finRole==='collector'&&fperms.viewer) && (can('wasooli_mark')||can('fees_edit'));
-  let st={stream:null,timer:null,res:null,err:'',busy:false,undone:false};
+  let st={stream:null,timer:null,res:null,err:'',busy:false,undone:false,taken:false,text:''};
   const _av=allowedViews; allowedViews=function(){ const v=_av.apply(this,arguments); if(ok()&&!v.includes('scan')) v.splice(1,0,'scan'); return v; };
   const _nav=renderNav; renderNav=function(){
     _nav.apply(this,arguments);
     if(!ok()) return;
-    const b=document.createElement('button'); b.dataset.fv='scan'; b.className=financeView==='scan'?'active':''; b.textContent=C('QR wasooli','کیو آر وصولی');
+    const b=document.createElement('button'); b.dataset.fv='scan'; b.className=financeView==='scan'?'active':''; b.textContent=C('QR scan','کیو آر اسکین');
     b.onclick=()=>{ financeView='scan'; render(); renderNav(); };
     const list=el('navList'); list.insertBefore(b, list.children[1]||null);
   };
@@ -2782,36 +2799,52 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
   const rs=v=>'Rs '+Math.round(+v||0).toLocaleString('en-US');
   function page(){
     const r=st.res;
-    if(!r) return `<h2 class="page-title">${C('QR wasooli','کیو آر وصولی')}</h2><p class="page-sub">${C("Hold the QR of a raseed or a child's card in front of the camera. This month is marked received at once.",'رسید یا بچے کے کارڈ کا کیو آر کیمرے کے سامنے رکھیں۔ اس مہینے کی رقم فوراً وصول لکھ دی جائے گی۔')}</p>
+    if(!r) return `<h2 class="page-title">${C('QR scan','کیو آر اسکین')}</h2><p class="page-sub">${C("Hold the QR of a raseed or a child's card in front of the camera. The details come first; money is written only when you press Receive.",'رسید یا بچے کے کارڈ کا کیو آر کیمرے کے سامنے رکھیں۔ پہلے تفصیل آئے گی؛ پیسہ صرف "وصول کریں" دبانے پر لکھا جائے گا۔')}</p>
       <div class="card">${st.err?`<p style="color:var(--bad);font-weight:700">${esc(st.err)}</p>`:''}<video id="qsV" playsinline muted style="width:100%;max-height:60vh;border-radius:12px;background:#000"></video><canvas id="qsC" style="display:none"></canvas>
       <button class="btn" id="qsStart" style="margin-top:10px">${C('Start camera','کیمرہ چلائیں')}</button></div>`;
-    const s=r.status, und=st.undone;
-    const [msg,col]= und?[C('Taken back (not received any more)','واپس لے لیا گیا'),'var(--bad)']: s==='done'?[C('✓ Received','✓ وصول ہو گیا'),'var(--ok)']: s==='already'?[C('Already received this month','اس مہینے کا پہلے ہی وصول ہو چکا'),'#b8860b']:
+    const s=r.status, und=st.undone, tk=st.taken, due=s==='due'&&!tk&&!und;
+    const [msg,col]= und?[C('Taken back (not received any more)','واپس لے لیا گیا'),'var(--bad)']: tk?[C('✓ Received','✓ وصول ہو گیا'),'var(--ok)']: s==='due'?[r.kind==='donor'?C("This month's contribution is still due",'اس مہینے کا چندہ ابھی باقی ہے'):C("This month's fee is still due",'اس مہینے کی فیس ابھی باقی ہے'),'#b8860b']: s==='already'?[C('✓ Already received for this month','✓ اس مہینے کا پہلے ہی وصول ہو چکا ہے'),'var(--ok)']:
       s==='not_monthly'?[C('Not a monthly donor. Write it as a one-time donation.','یہ ماہانہ ڈونر نہیں۔ وقتی عطیہ سے لکھیں۔'),'#b8860b']: s==='inactive'?[C('This donor is switched off.','یہ ڈونر بند ہے۔'),'var(--bad)']:
       s==='free'?[C("This child's fee is waived.",'اس بچے کی فیس معاف ہے۔'),'#b8860b']: s==='no_fee'?[C('No fee is set for this child.','اس بچے کی فیس مقرر نہیں۔'),'var(--bad)']:[s,'inherit'];
-    let body='', wa='';
+    let body='', wa='', rid='';
+    const months=(r.take&&r.take.months)||[];
+    const act=!due?'':r.can_take?`<button class="btn" id="qsTake" style="width:100%;font-size:18px;padding:14px;margin:8px 0" ${st.busy?'disabled':''}>${C('Receive','وصول کریں')}: ${rs(r.take&&r.take.amount)}</button>${months.length>1?`<p class="hint">${months.length} ${C('months','مہینے')}: ${esc(months.join(', '))}</p>`:''}`:`<p class="hint">${C('You can only look. This account may not receive money.','آپ صرف دیکھ سکتے ہیں۔ وصول کرنے کی اجازت نہیں۔')}</p>`;
+    const pend=(r.pending||[]).map(x=>`<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0"><b>${C('Raseed','رسید')} #${esc(x.no)} · ${rs(x.amount)}</b><div class="hint">${esc(x.for_month||x.category||'')} · ${esc(x.date)} · ${C('not received yet','ابھی وصول نہیں ہوئی')}</div>${r.can_count?`<button class="btn small qsPend" data-id="${esc(x.id)}" ${st.busy?'disabled':''}>${C('This receipt was paid','یہ رسید وصول ہوئی')}</button>`:''}</div>`).join('');
     if(r.kind==='donor'){ const d=r.donor||{}, rec=r.receipt;
       body=`<h3 style="margin:0">${esc(d.name||'')}</h3>${d.name_ur?`<div>${esc(d.name_ur)}</div>`:''}${d.monthly?`<p>${C('Monthly','ماہانہ')}: ${rs(d.monthly)}</p>`:''}`+
         (rec?`<p style="color:var(--ok);font-weight:700">${C('Raseed','رسید')} #${esc(rec.no)} · ${rs(rec.amount)} · ${esc((rec.covers&&rec.covers.length?rec.covers.join(', '):rec.for_month)||'')}</p>`:'')+
-        ((r.unpaid||[]).length?`<p style="color:var(--bad)">${C('Months still due','باقی مہینے')}: ${esc(r.unpaid.join(', '))}</p>`:'')+`<p>${C('Given this year','اس سال کل')}: ${rs(r.year_total)}</p>`+
+        `<p>${C('Given this year','اس سال کل')}: ${rs(r.year_total)}</p>`+
         ((r.recent||[]).length?`<div style="font-size:13px">${r.recent.map(x=>`#${esc(x.no)} · ${esc(x.date)} · ${esc(x.for_month||x.category||'')} · ${rs(x.amount)}`).join('<br>')}</div>`:'');
       const ph=String(d.contact||'').split(/[,;\/]/)[0].replace(/\D/g,'');
-      if(ph&&s==='done'&&!und) wa=`https://wa.me/${ph.replace(/^0/,'92')}?text=${encodeURIComponent(`Assalamu Alaikum ${d.name}. Aap ka mahana chanda ${rs(rec&&rec.amount)} (raseed #${rec?rec.no:''}) wasool ho gaya. JazakAllah khair. Jamia Masjid Hudabia`)}`;
+      if(rec) rid=rec.id;
+      if(ph&&tk&&!und) wa=`https://wa.me/${ph.replace(/^0/,'92')}?text=${encodeURIComponent(`Assalamu Alaikum ${d.name}. Aap ka mahana chanda ${rs(rec&&rec.amount)} (raseed #${rec?rec.no:''}) wasool ho gaya. JazakAllah khair. Jamia Masjid Hudabia`)}`;
     } else { const k=r.student||{}, f=r.fee||{};
       body=`<h3 style="margin:0">${esc(k.name||'')}</h3>${k.name_ur?`<div>${esc(k.name_ur)}</div>`:''}<p>Roll ${esc(k.roll)} · ${esc(k.cls||'')}${k.guardian?' · '+esc(k.guardian):''}</p>${f.monthly?`<p>${C('Monthly fee','ماہانہ فیس')}: ${rs(f.monthly)}</p>`:''}`+
         (f.no?`<p style="color:var(--ok);font-weight:700">${C('Raseed','رسید')} #${esc(f.no)} · ${rs(f.paid)} · ${esc(f.paid_on||'')}</p>`:'')+
         `<p>${(r.months||[]).map(m=>`<span style="margin-inline-end:8px;color:${m.paid?'var(--ok)':'var(--bad)'}">${esc(m.month)} ${m.paid?'✓':'✗'}</span>`).join('')}</p>`;
       const ph=String(k.contact||'').split(/[,;\/]/)[0].replace(/\D/g,'');
-      if(ph&&s==='done'&&!und) wa=`https://wa.me/${ph.replace(/^0/,'92')}?text=${encodeURIComponent(`Assalamu Alaikum. ${k.name} (Roll ${k.roll}) ki ${r.month} ki fee ${rs(f.paid)} wasool ho gayi (raseed #${f.no}). JazakAllah. Jamia Masjid Hudabia`)}`;
+      rid=f.receipt_id||'';
+      if(ph&&tk&&!und) wa=`https://wa.me/${ph.replace(/^0/,'92')}?text=${encodeURIComponent(`Assalamu Alaikum. ${k.name} (Roll ${k.roll}) ki ${r.month} ki fee ${rs(f.paid)} wasool ho gayi (raseed #${f.no}). JazakAllah. Jamia Masjid Hudabia`)}`;
     }
-    return `<h2 class="page-title">${C('QR wasooli','کیو آر وصولی')}</h2><div class="card"><div style="font-size:20px;font-weight:800;color:${col};margin-bottom:8px">${msg}</div>${body}
-      ${wa?`<a class="btn secondary" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="qsNext">${C('Scan the next QR','اگلا کیو آر')}</button>${s==='done'&&!und&&finRole==='finance'?`<button class="btn secondary" id="qsUndo" style="color:var(--bad)">${C('Done by mistake? Take back','غلطی سے ہوا؟ واپس لیں')}</button>`:''}</div></div>`;
+    return `<h2 class="page-title">${C('QR scan','کیو آر اسکین')}</h2><div class="card"><div style="font-size:20px;font-weight:800;color:${col};margin-bottom:8px">${msg}</div>${st.err?`<p style="color:var(--bad);font-weight:700">${esc(st.err)}</p>`:''}${act}${body}${pend}
+      ${rid&&!und&&receipts.some(x=>x.id===rid)?`<button class="btn" id="qsPhoto" data-id="${esc(rid)}">📷 ${C('Send the raseed as a photo','رسید کی تصویر بھیجیں')}</button> `:''}${wa?`<a class="btn secondary" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="qsNext" ${due?'style="background:transparent;color:inherit;border:1px solid var(--line)"':''}>${due?C('No, scan the next QR','نہیں، اگلا کیو آر'):C('Scan the next QR','اگلا کیو آر')}</button>${tk&&!und&&finRole==='finance'?`<button class="btn secondary" id="qsUndo" style="color:var(--bad)">${C('Done by mistake? Take back','غلطی سے ہوا؟ واپس لیں')}</button>`:''}</div></div>`;
   }
   async function found(text){
     if(st.busy) return; st.busy=true; stop();
-    try{ const {data,error}=await sb.rpc('fin_scan',{p_username:financeUser,p_password:financePass,p_text:text}); if(error) throw error; st.res=data; st.err=''; st.undone=false; }
-    catch(e){ const m=(e&&e.message)||''; st.res=null; st.err=/unknown_code/.test(m)?C('This is not our raseed or card QR.','یہ ہماری رسید یا کارڈ کا کیو آر نہیں۔'):/not_found/.test(m)?C('No donor or child found for this QR.','اس کیو آر کا کوئی ڈونر یا بچہ نہیں ملا۔'):/forbidden|unauthorized/.test(m)?C('This account may not mark received.','اس اکاؤنٹ کو وصولی کی اجازت نہیں۔'):m; }
+    try{ const {data,error}=await sb.rpc('fin_scan_view',{p_username:financeUser,p_password:financePass,p_text:text}); if(error) throw error; st.res=data; st.err=''; st.undone=false; st.taken=false; st.text=text; }
+    catch(e){ const m=(e&&e.message)||''; st.res=null; st.err=/unknown_code/.test(m)?C('This is not our raseed or card QR.','یہ ہماری رسید یا کارڈ کا کیو آر نہیں۔'):/not_found/.test(m)?C('No donor or child found for this QR.','اس کیو آر کا کوئی ڈونر یا بچہ نہیں ملا۔'):/forbidden|unauthorized/.test(m)?C('This account may not see this.','اس اکاؤنٹ کو اس کی اجازت نہیں۔'):m; }
+    st.busy=false; render();
+  }
+  /* the person pressed "Receive" (or "This receipt was paid"): only now is anything written */
+  async function take(pending){
+    const r=st.res; if(!r||st.busy) return; st.busy=true; st.err=''; render();
+    try{ const a=pending?['fin_set_counted',{p_id:pending,p_counted:true}]:r.kind==='donor'?['set_monthly_received',{p_donor_id:r.donor.id,p_month:r.month,p_received:true}]:['fee_mark',{p_student:r.student.id,p_month:r.month,p_paid:true,p_amount:null}];
+      const x=await sb.rpc(a[0],Object.assign({p_username:financeUser,p_password:financePass},a[1])); if(x.error) throw x.error;
+      if(pending) toast(C('Received.','وصول ہو گئی۔')); else st.taken=true;
+      const y=await sb.rpc('fin_scan_view',{p_username:financeUser,p_password:financePass,p_text:st.text}); if(!y.error&&y.data) st.res=y.data;
+      try{ await loadFinanceData(); }catch(e){}
+    }catch(e){ const m=(e&&e.message)||String(e); st.err=/already_received/.test(m)?C('This month is already received.','یہ مہینہ پہلے ہی وصول ہے۔'):/forbidden|admin_only/.test(m)?C('This account may not receive money.','اس اکاؤنٹ کو وصولی کی اجازت نہیں۔'):m; }
     st.busy=false; render();
   }
   async function start(){
@@ -2831,6 +2864,9 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
   function bind(){
     const s=el('qsStart'); if(s) s.onclick=()=>{ s.style.display='none'; start(); };
     const n=el('qsNext'); if(n) n.onclick=()=>{ st.res=null; st.err=''; render(); setTimeout(()=>{ const b=el('qsStart'); if(b){ b.style.display='none'; start(); } },50); };
+    const tb=el('qsTake'); if(tb) tb.onclick=()=>take(null);
+    document.querySelectorAll('.qsPend').forEach(b=>b.onclick=()=>take(b.dataset.id));
+    const pb=el('qsPhoto'); if(pb) pb.onclick=()=>{ const x=receipts.find(q=>q.id===pb.dataset.id); if(x) slipPhotos([x]); };
     const u=el('qsUndo'); if(u) u.onclick=async()=>{ const r=st.res; u.disabled=true;
       try{ const a=r.kind==='donor'?['set_monthly_received',{p_donor_id:r.donor.id,p_month:r.month,p_received:false}]:['fee_mark',{p_student:r.student.id,p_month:r.month,p_paid:false}];
         const {error}=await sb.rpc(a[0],Object.assign({p_username:financeUser,p_password:financePass},a[1])); if(error) throw error; st.undone=true; render(); }
@@ -2838,8 +2874,57 @@ document.documentElement.addEventListener('pointerleave',function(){cg.classList
   }
 })();
 </script>
-
-
-
+<style>/*hud-photo*/
+#hudShotW{position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1}#hudShot{position:absolute;left:0;top:0;background:#fff;color:#111}
+.hudph{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:12px}
+.hudph .in{background:#fff;color:#111;border-radius:14px;max-width:560px;width:100%;max-height:94vh;overflow:auto;padding:14px;box-sizing:border-box}
+.hudph .in img{width:100%;border:1px solid #ccc;border-radius:8px;margin-top:8px;display:block}
+.hudph .row{display:flex;gap:8px;flex-wrap:wrap}.hudph .btn.secondary{background:#fff!important;color:#14361f!important;border:1.5px solid #1b6b45!important;text-shadow:none!important}.hudph .row .btn{margin:0;flex:1 1 150px}
+@media print{.hudph,#hudShotW{display:none!important}}
+</style>
+<script>
+/* Any paper as a PHOTO: the picture is made on this device, then sent (phone: WhatsApp and other apps), copied or saved. */
+window.hudPhoto=(function(){
+  const T=(en,ur)=>lang==='ur'?ur:en, SRC='vendor-pdf.js?v=1';
+  function kit(){ return new Promise((ok,no)=>{ if(window.PDFK) return ok(); const s=document.createElement('script'); s.src=SRC; s.onload=()=>window.PDFK?ok():no(new Error('kit')); s.onerror=()=>no(new Error('kit')); document.head.appendChild(s); }); }
+  function host(){ let h=document.getElementById('hudShot'); if(!h){ h=document.createElement('div'); h.id='hudShot'; const w=document.createElement('div'); w.id='hudShotW'; w.appendChild(h); document.body.appendChild(w); } return h; }
+  async function file(node,name,scale){
+    await kit(); try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(e){}
+    const w=node.offsetWidth, h=node.offsetHeight, r=Math.min(scale||2, Math.sqrt(24e6/Math.max(1,w*h)));   // phones cannot hold bigger pictures
+    const png=await window.PDFK.toPng(node,{pixelRatio:r,backgroundColor:'#ffffff',cacheBust:false});
+    const im=new Image(); await new Promise((ok,no)=>{ im.onload=ok; im.onerror=no; im.src=png; });
+    const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0);
+    const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92)); if(!b) throw new Error('picture'); return new File([b],name.replace(/[^\w.-]+/g,'-')+'.jpg',{type:'image/jpeg'});
+  }
+  function box(html){ const m=document.createElement('div'); m.className='hudph'; m.innerHTML='<div class="in">'+html+'</div>'; m.onclick=e=>{ if(e.target===m) m.remove(); }; document.body.appendChild(m); return m; }
+  /* the pictures are ready: one tap sends, saves or copies them */
+  function show(files,wa){
+    let can=false; try{ can=!!(navigator.canShare&&navigator.canShare({files})); }catch(e){}
+    const copy=files.length===1&&!!(navigator.clipboard&&window.ClipboardItem), urls=files.map(f=>URL.createObjectURL(f));
+    const m=box('<div class="row">'+(can?'<button class="btn" data-a="send">'+T('Send photo (WhatsApp…)','تصویر بھیجیں (واٹس ایپ…)')+'</button>':'')+'<button class="btn '+(can?'secondary':'')+'" data-a="save">'+T('Save photo','تصویر محفوظ کریں')+(files.length>1?' ('+files.length+')':'')+'</button>'+
+      (copy?'<button class="btn secondary" data-a="copy">'+T('Copy photo','تصویر کاپی کریں')+'</button>':'')+(wa?'<a class="btn secondary" target="_blank" rel="noopener" href="'+esc(wa)+'">'+T('Open his WhatsApp','ان کا واٹس ایپ کھولیں')+'</a>':'')+'<button class="btn secondary" data-a="x">'+T('Close','بند کریں')+'</button></div><div class="st" style="font-size:13px;min-height:18px;margin-top:6px"></div>'+
+      urls.map(u=>'<img alt="" src="'+u+'">').join(''));
+    const st=m.querySelector('.st'), end=()=>{ m.remove(); urls.forEach(u=>URL.revokeObjectURL(u)); };
+    m.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{ const a=b.dataset.a;
+      if(a==='x') return end();
+      if(a==='send'){ try{ await navigator.share({files}); }catch(e){ if(e&&e.name!=='AbortError') st.textContent=T('Could not send. Save the photo instead.','نہیں بھیجی جا سکی۔ تصویر محفوظ کر لیں۔'); } return; }
+      if(a==='save'){ files.forEach((f,i)=>setTimeout(()=>{ const l=document.createElement('a'); l.href=urls[i]; l.download=f.name; document.body.appendChild(l); l.click(); l.remove(); },i*350)); st.textContent=T('Saved in Downloads.','ڈاؤن لوڈز میں محفوظ ہو گئی۔'); return; }
+      if(a==='copy'){ try{ const im=m.querySelector('img'), c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext('2d').drawImage(im,0,0); const p=await new Promise(ok=>c.toBlob(ok,'image/png')); await navigator.clipboard.write([new ClipboardItem({'image/png':p})]); st.textContent=T('Copied. In WhatsApp Web press Ctrl+V.','کاپی ہو گئی۔ واٹس ایپ ویب میں Ctrl+V دبائیں۔'); }catch(e){ st.textContent=T('Could not copy. Save the photo instead.','کاپی نہیں ہوئی۔ تصویر محفوظ کر لیں۔'); } }
+    });
+  }
+  /* photo of something already on the page (or built in the hidden place) */
+  async function of(nodes,name,scale,wa){
+    const w=box('<b>'+T('Making the photo…','تصویر بن رہی ہے…')+'</b>');
+    try{ const fs=[]; let i=0; for(const n of nodes){ i++; fs.push(await file(n,name+(nodes.length>1?'-'+i:''),scale)); } w.remove(); show(fs,wa); return true; }
+    catch(e){ w.remove(); alert(T('The photo could not be made. Please try again.','تصویر نہیں بن سکی۔ دوبارہ کوشش کریں۔')); return false; }
+  }
+  /* asks first, on top: photo or print/PDF */
+  function ask(photo,print){
+    const m=box('<b style="font-size:18px">'+T('Send as?','کس شکل میں؟')+'</b><div class="row" style="margin-top:10px"><button class="btn" data-a="p">📷 '+T('Photo','تصویر')+'</button><button class="btn secondary" data-a="d">🖨 '+T('Print / PDF','پرنٹ / PDF')+'</button></div>');
+    m.querySelector('[data-a=p]').onclick=()=>{ m.remove(); photo(); }; m.querySelector('[data-a=d]').onclick=()=>{ m.remove(); print(); };
+  }
+  return {file,show,of,ask,host};
+})();
+</script>
 </body>
 </html>
