@@ -1374,6 +1374,19 @@ if(lang==='ur') setTimeout(()=>setLang('ur'),0); else syncLangButtons();
 
 // ===================== COLLECTOR ACCOUNTS (finance owner only) =====================
 const C2=(en,ur)=>lang==='ur'?ur:en;
+let finAdmins=null, finAdminsLoading=false;
+async function loadFinAdmins(){
+  finAdminsLoading=true;
+  try{ const {data,error}=await sb.rpc('fin_admins',{p_username:financeUser,p_password:financePass}); if(error) throw error; finAdmins=data||[]; }
+  catch(e){ finAdmins=[]; showDebugError(e.message||String(e)); }
+  finAdminsLoading=false; if(financeView==='wasooli' && wView==='settings') render();
+}
+function finAdminsCard(){
+  if(finAdmins===null && !finAdminsLoading) loadFinAdmins();
+  return `<div class="card" id="finAdmCard"><h3>${C2('A finance admin forgot the password','فنانس ایڈمن پاس ورڈ بھول جائے')}</h3>
+    <p class="hint">${C2("One finance admin can change the other's password here. Change your own under My login.",'ایک فنانس ایڈمن دوسرے کا پاس ورڈ یہاں سے بدل سکتا ہے۔ اپنا پاس ورڈ "میرا لاگ اِن" سے بدلیں۔')}</p>
+    ${(finAdmins||[]).map(a=>`<div class="finAdm" data-u="${esc(a.username)}" data-two="${a.two_step?1:''}" style="border-top:1px solid var(--line);padding:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b>${esc(a.display_name||a.username)}</b><span class="hint" style="margin:0;flex:1;">@${esc(a.username)}</span>${a.me?`<span class="chip ok">${C2('You','آپ')}</span>`:`<button class="btn secondary small finAdmPass" style="margin:0;">${C2('Reset password','پاس ورڈ بدلیں')}</button>`}</div>`).join('')||`<div class="empty">${C2('Loading…','لوڈ ہو رہا ہے…')}</div>`}<div id="finAdmMsg" class="err"></div></div>`;
+}
 async function loadCollectors(){
   colLoading=true;
   try{ const {data,error}=await sb.rpc('fin_list_collectors',{p_username:financeUser,p_password:financePass}); if(error) throw error; colList=data||[]; }
@@ -1414,6 +1427,9 @@ function renderCollectors(){
 }
 function readPerms(root){ const o={}; root.querySelectorAll('input[data-k]').forEach(c=>{ o[c.dataset.k]=c.checked; }); return o; }
 function bindCollectorEvents(){
+  document.querySelectorAll('.finAdmPass').forEach(b=> b.onclick=async()=>{ const it=b.closest('.finAdm'), msg=el('finAdmMsg'); msg.textContent='';
+    const np=prompt(C2('New password for ','نیا پاس ورڈ برائے ')+it.dataset.u+C2(' (min 8 characters). The old one stops working.',' (کم از کم 8 حروف)۔ پرانا پاس ورڈ کام کرنا بند کر دے گا۔')+(it.dataset.two?C2(' The 2-step code is still needed.',' 2-step کوڈ پھر بھی لگے گا۔'):'')); if(!np) return;
+    try{ const {error}=await sb.rpc('fin_reset_admin_password',{p_username:financeUser,p_password:financePass,p_target:it.dataset.u,p_new_password:np}); if(error) throw error; wToast(C2('Password changed.','پاس ورڈ بدل گیا۔')); }catch(x){ msg.textContent=colErr(x); } });
   const sc=el('colShowCreds'); if(sc) sc.onclick=async()=>{ if(colCreds){ colCreds=null; render(); return; } try{ const {data,error}=await sb.rpc('fin_collector_creds',{p_username:financeUser,p_password:financePass}); if(error) throw error; colCreds={}; (data||[]).forEach(x=>{ colCreds[x.username]=x.pw||''; }); render(); }catch(x){ wToast(colErr(x),'err'); } };
   const f=el('colAddForm');
   if(f) f.onsubmit=async e=>{ e.preventDefault(); const fd=new FormData(f), err=el('colAddErr'); err.textContent='';
@@ -1631,7 +1647,7 @@ function msgButtonsHTML(d){
 function sendMsg(id,ch){ const d=wBoard.find(x=>x.id===id); if(!d||!d.received||!d.contact||!wSet) return; wMarkSent(d,ch); window.open(ch==='wa'?waUrl(d):smsUrl(d), ch==='wa'?'_blank':'_self'); refreshBoardParts(); }
 function renderSettingsView(){
   const L=WL(); if(!wSet) return `<div class="card"><div class="empty">${L.loading}</div></div>`;
-  const colHTML = (finRole==='finance'&&finSuper) ? renderCollectors() : '';
+  const colHTML = (finRole==='finance'&&finSuper) ? renderCollectors()+finAdminsCard() : '';
   const canSave=can('settings');
   return colHTML.length && !0 ? renderSettingsCore(L,canSave)+colHTML : renderSettingsCore(L,canSave);
 }
@@ -1948,6 +1964,7 @@ function actText(a){
     case 'receipt.reprint': return C2('Reprinted receipt (duplicate)','رسید دوبارہ پرنٹ کی (ڈپلیکیٹ)')+par+no;
     case 'collector.create': return C2('Created collector ','کلیکٹر بنایا ')+(a.party||'');
     case 'collector.update': return C2('Updated collector ','کلیکٹر اپڈیٹ کیا ')+(a.party||'');
+    case 'admin.password_reset': return C2('Reset password of finance admin ','فنانس ایڈمن کا پاس ورڈ بدلا: ')+(a.party||'');
     case 'collector.password_reset': return C2('Reset password of ','پاس ورڈ بدلا: ')+(a.party||'');
     case 'creds.view': return C2('Viewed collector logins','کلیکٹر لاگ ان دیکھے');
     default: return a.action+(a.delta?(' '+(a.delta>0?'+':'−')+rs(a.delta)):'')+par+no;
