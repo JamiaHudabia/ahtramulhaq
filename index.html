@@ -2016,7 +2016,7 @@ function renderActivity(){
     <div><label>${C2('Day','دن')}</label><input type="date" id="actDay" value="${esc(actState.day)}"></div></div>
     <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" id="actMoney" ${actState.money?'checked':''} style="width:auto;margin:0;"> ${C2('Money movements only','صرف رقم والے اندراجات')}</label>
     ${actState.err?`<div class="err">${esc(actState.err)}</div>`:''}
-    <div style="margin-top:10px;display:flex;gap:8px;"><button class="btn small" id="actRefresh" style="margin:0;">${C2('Refresh','تازہ کریں')}</button><button class="btn secondary small" id="actClear" style="margin:0;">${C2('Clear filters','فلٹر ہٹائیں')}</button></div></div>
+    <div style="margin-top:10px;display:flex;gap:8px;"><button class="btn small" id="actReadAll" style="margin:0;">${C2('Mark all read','سب پڑھ لیے')}</button><button class="btn small" id="actRefresh" style="margin:0;">${C2('Refresh','تازہ کریں')}</button><button class="btn secondary small" id="actClear" style="margin:0;">${C2('Clear filters','فلٹر ہٹائیں')}</button></div></div>
   <div class="card"><h3>${C2('Daily summary (last 30 days)','روزانہ خلاصہ (آخری 30 دن)')}</h3>${sumHTML}</div>
   <div class="card"><h3>${C2('All events','تمام واقعات')}</h3>${evHTML}${actState.more&&actState.rows.length?`<button class="btn secondary small" id="actMore" style="margin-top:10px;">${C2('Load more','مزید دکھائیں')}</button>`:''}</div>`;
 }
@@ -2025,6 +2025,7 @@ function bindActivityEvents(){
   if(g('actActor')) g('actActor').onchange=e=>{ actState.actor=e.target.value; actLoad(true); };
   if(g('actDay')) g('actDay').onchange=e=>{ actState.day=e.target.value; actLoad(true); };
   if(g('actMoney')) g('actMoney').onchange=e=>{ actState.money=e.target.checked; actLoad(true); };
+  if(g('actReadAll')) g('actReadAll').onclick=finReadAll;
   if(g('actRefresh')) g('actRefresh').onclick=()=>actLoad(true);
   if(g('actClear')) g('actClear').onclick=()=>{ actState.actor=''; actState.day=''; actState.money=false; actLoad(true); };
   if(g('actMore')) g('actMore').onclick=()=>actLoad(false);
@@ -2038,8 +2039,24 @@ async function actPoll(){
     const row=(r.data||[])[0]; if(!row) return;
     if(!localStorage.getItem(actSeenKey())){ localStorage.setItem(actSeenKey(),String(row.max_id)); actBell=0; }
     else actBell=financeView==='activity'?0:Number(row.n||0);
-    renderNav();
+    renderNav(); actNote();
   }catch(e){}
+}
+/* one tap: the number goes to 0 on this device; nothing is deleted. Also empties this website's notes in the phone's own list */
+async function finReadAll(){
+  try{ const b=await sb.rpc('fin_activity_bell',{p_username:financeUser,p_password:financePass,p_after:0}); if(b.error) throw b.error;
+    if(b.data&&b.data[0]) localStorage.setItem(actSeenKey(),String(b.data[0].max_id)); actBell=0; renderNav(); actNote();
+    try{ const g=await navigator.serviceWorker.getRegistration(); if(g) (await g.getNotifications()).forEach(n=>n.close()); }catch(e){}
+    toast(C2('All read ✓','سب پڑھ لیا ✓'));
+  }catch(e){ toast(C2('It did not work. Check the internet and press again.','نہیں ہوا۔ انٹرنیٹ چیک کر کے دوبارہ دبائیں۔'),'err'); }
+}
+/* the bell on the dashboard: how many new actions, open them or mark all read */
+function actNote(){
+  const o=el('actNote'); if(o) o.remove();
+  if(!financeOK||financeView!=='dashboard'||!(actBell>0)||!can('activity_view')) return;
+  el('pageRoot').insertAdjacentHTML('afterbegin',`<div class="card noprint" id="actNote" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;"><b style="flex:1;min-width:150px;">🔔 ${actBell} ${C2('new actions','نئے کام')}</b><button class="btn secondary small" id="actNoteOpen" style="margin:0;">${C2('Open','کھولیں')}</button><button class="btn small" id="actNoteRead" style="margin:0;">${C2('Mark all read','سب پڑھ لیے')}</button></div>`);
+  el('actNoteOpen').onclick=()=>{ financeView='activity'; actBell=0; actState.loaded=false; render(); renderNav(); };
+  el('actNoteRead').onclick=finReadAll;
 }
 function startActPoll(){ stopActPoll(); if(can('activity_view')){ actPoll(); actTimer=setInterval(actPoll,60000); } }
 function stopActPoll(){ if(actTimer){ clearInterval(actTimer); actTimer=null; } actBell=0; actState={loaded:false,loading:false,rows:[],sum:[],actor:'',day:'',money:false,more:true,err:''}; }
@@ -3068,6 +3085,7 @@ body.many-tabs #pwaBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 100px)!impo
       b.onclick=()=>{ financeView=p; if(!st[p].busy) st[p].d=null; donorDetailId=null; render(); renderNav(); }; list.insertBefore(b,list.querySelector('[data-fv=madad]')); });
     if(window.hudTabs) window.hudTabs();
   };
+  { const _rn=render; render=function(){ const r=_rn.apply(this,arguments); try{ actNote(); }catch(e){} return r; }; }
   const _render=render; render=function(){
     fresh(); const p=PAGES[financeView]; if(!p) return _render.apply(this,arguments);
     if(!p.ok()){ financeView=allowedViews()[0]||'dashboard'; return _render.apply(this,arguments); }
