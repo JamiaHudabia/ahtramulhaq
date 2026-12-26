@@ -995,7 +995,7 @@ const NOTE=(NOTE_UR.replace(/>[^<]+</g,'>&nbsp;<')+NOTE_UR.replace(/style="/g,'s
 function slipHTML(r,single){
   const d=String(r.date||'').split('-'), dt=d.length===3?d[2]+'-'+d[1]+'-'+d[0]:r.date;
   const en=slipLang==='en';
-  const desc=(en?r.category:catUr(r.category))+(r.forMonth?' — '+monthLab(r,!en):'')+(r.note?' — '+r.note:'');
+  const desc=(en?r.category:catUr(r.category))+(r.forMonth?' — '+monthLab(r,!en):'')+(r.note?' — '+feeNote(r.note,r.date,!en):'');
   const amt=Number(r.amount).toLocaleString('en-US')+'/-';
   const dm=`<div class="dupmark" data-rid="${esc(String(r.id))}">${en?'DUPLICATE COPY':'ڈپلیکیٹ کاپی'}</div>`;
   const q=r.code?`<div class="slipqr" ${single?'id="rcQr"':'data-code="'+esc(r.code)+'"'} style="left:${en?6.48:8.2}%;top:70.2%;width:14.5%"></div>`+
@@ -2110,7 +2110,7 @@ function khSheetHTML(d){
   const got=(d.got||[]).filter(x=>!split||x.category==='Monthly Chanda').map(x=>[nm(x),x.no?'#'+x.no:'',x.amount]);
   const due=(d.due||[]).map(x=>[nm(x),x.months>1?(ur?x.months+' مہینے':x.months+' months'):'',x.amount]);
   const at=(d.atiya||[]).map(x=>[nm(x),[x.no?'#'+x.no:'',x.category&&x.category!=='Donation'?(ur?(KH_CAT_UR[x.category]||x.category):x.category):'',x.note||''].filter(Boolean).join(' · '),x.amount]);
-  const fg=(d.fees_got||[]).map(x=>[nm(x),wal(x),x.amount]), fd=(d.fees_due||[]).map(x=>[nm(x),wal(x),x.amount]);
+  const fg=(d.fees_got||[]).map(x=>[nm(x),[wal(x),x.adv?feeMonths(x.adv,d.month,ur):''].filter(Boolean).join(' · '),x.amount]), fd=(d.fees_due||[]).map(x=>[nm(x),wal(x),x.amount]);
   const sp=(d.spent||[]).map(x=>[(ur&&x.name===x.category)?(KH_CAT_UR[x.name]||x.name):x.name,x.date||'',x.amount]);
   const ju=(d.jumma||[]).map(x=>[khDay(x.date,ur),'',x.amount]);
   const prev=+d.prev||0, inn=+d.in||0, out=+d.out||0, saved=prev+inn-out;
@@ -2460,9 +2460,15 @@ function fsRs(n){ return 'Rs '+Number(n||0).toLocaleString('en-US'); }
 function fsCall(fn,a){ return sb.rpc(fn,Object.assign({p_username:FSENV.user(),p_password:FSENV.pass()},a||{})); }
 function fsMonthNow(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'}).slice(0,7); }
 function fsMonthName(m){ const E=['January','February','March','April','May','June','July','August','September','October','November','December'],U=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر']; return (FSENV.lang()==='ur'?U:E)[Number(m.slice(5,7))-1]+' '+m.slice(0,4); }
+/* the months of a fee receipt in words: "Fee 2026-12, 2027-01" -> "Dec 2026, Jan 2027 (advance)"; day = when the money came. Same rule as FeeWords.kt in the apps. */
+function feeMonths(ms,day,ur){ const A=ur?['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر']:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], one=m=>A[+m.slice(5,7)-1]+' '+m.slice(0,4), w=ur?'ایڈوانس':'advance', d=String(day||'').slice(0,7), s=[...ms].sort();
+  const part=(l,adv)=>!l.length?'':l.length<4?l.map(one).join(ur?'، ':', ')+(adv?' ('+w+')':''):one(l[0])+(ur?' تا ':' to ')+one(l[l.length-1])+' ('+l.length+(ur?' ماہ':' months')+(adv?(ur?'، ':', ')+w:'')+')';
+  return [part(s.filter(m=>m<=d),false),part(s.filter(m=>m>d),true)].filter(Boolean).join(ur?'، ':', '); }
+function feeNote(note,day,ur){ const m=/^Fee (\d{4}-\d{2}(?:, \d{4}-\d{2})*)$/.exec(String(note||'').trim()); return m?feeMonths(m[1].split(', '),day,ur):String(note||''); }
+function fsLast(){ return fsMonthShift(fsMonthNow(),12); }      // a fee may be paid up to a year ahead
 function fsMonthShift(m,d){ const dt=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7)-1+d,1)); return dt.toISOString().slice(0,7); }
 function fsTime(t){ try{ return new Date(t).toLocaleTimeString('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',minute:'2-digit',hour12:true}); }catch(e){ return ''; } }
-function fsErr(e){ const m=String((e&&e.message)||e); const M={student_is_free:fsX('This student is marked free.','یہ طالب علم مفت ہے۔'),invalid_amount:fsX('Check the amount.','رقم چیک کریں۔'),invalid_input:fsX('Check the details (no < > characters).','تفصیل چیک کریں (< > نہ ہوں)۔'),invalid_time:fsX('Enter a return time that is still ahead.','واپسی کا وقت آگے کا لکھیں۔'),already_in:fsX('Already marked in.','پہلے ہی حاضر ہے۔'),not_present:fsX('Not inside right now.','ابھی اندر نہیں ہے۔'),not_out:fsX('Not marked outside.','باہر درج نہیں ہے۔'),forbidden:fsX('Not allowed.','اجازت نہیں۔'),unauthorized:fsX('Log in again.','دوبارہ لاگ ان کریں۔'),too_many:fsX('Too many staff.','عملہ بہت زیادہ ہے۔')}; for(const k in M) if(m.includes(k)) return M[k]; return fsX('Something went wrong. Try again.','کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔'); }
+function fsErr(e){ const m=String((e&&e.message)||e); const M={older_due:fsX('An earlier month is still due. Take both together with "Several months".','اس سے پہلے کا مہینہ ابھی باقی ہے۔ "کئی مہینے" سے دونوں ایک ساتھ لیں۔'),months_changed:fsX('These months were just received. The fresh numbers are below.','یہ مہینے ابھی ابھی وصول ہو چکے ہیں۔ نیچے تازہ حساب ہے۔'),amount_changed:fsX('The fee has changed. The fresh numbers are below.','فیس بدل گئی ہے۔ نیچے تازہ حساب ہے۔'),student_is_free:fsX('This student is marked free.','یہ طالب علم مفت ہے۔'),invalid_amount:fsX('Check the amount.','رقم چیک کریں۔'),invalid_input:fsX('Check the details (no < > characters).','تفصیل چیک کریں (< > نہ ہوں)۔'),invalid_time:fsX('Enter a return time that is still ahead.','واپسی کا وقت آگے کا لکھیں۔'),already_in:fsX('Already marked in.','پہلے ہی حاضر ہے۔'),not_present:fsX('Not inside right now.','ابھی اندر نہیں ہے۔'),not_out:fsX('Not marked outside.','باہر درج نہیں ہے۔'),forbidden:fsX('Not allowed.','اجازت نہیں۔'),unauthorized:fsX('Log in again.','دوبارہ لاگ ان کریں۔'),too_many:fsX('Too many staff.','عملہ بہت زیادہ ہے۔')}; for(const k in M) if(m.includes(k)) return M[k]; return fsX('Something went wrong. Try again.','کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔'); }
 function fsWa(phone,text){ let d=String(phone||'').replace(/\D/g,''); if(!d) return ''; if(d.startsWith('00')) d=d.slice(2); else if(d.startsWith('0')) d='92'+d.slice(1); return 'https://wa.me/'+d+'?text='+encodeURIComponent(text); }
 const FSCARD='border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px;margin-bottom:8px;';
 const FSCHIP=(t,c)=>`<span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:${c};color:#fff;margin-inline-end:4px;">${t}</span>`;
@@ -2471,6 +2477,7 @@ const FSBTN2='style="margin:0;background:transparent;border:1px solid var(--line
 /* ---------- FEES ---------- */
 async function feesLoad(){ const F=FSS.f; if(!F.month) F.month=fsMonthNow(); F.loading=true; F.err=''; feesPaint();
   try{ const r=await fsCall('fee_board',{p_month:F.month}); if(r.error) throw r.error; F.board=r.data||[]; }catch(e){ F.err=fsErr(e); }
+  try{ const y=await fsCall('fee_more',{p_student:null}); if(!y.error) F.ahead=(y.data&&y.data.ahead)||{}; }catch(e){}
   F.loading=false; feesPaint(); }
 function feesMsg(b,month){ const due=(b.r_due_months&&b.r_due_months.length)?b.r_due_months:[month]; const amt=Number(b.r_due_sum)||b.r_fee*due.length; const ur=FSENV.lang()==='ur';
   const names=due.map(m=>fsMonthName(m)).join(ur?'، ':', ');
@@ -2478,24 +2485,25 @@ function feesMsg(b,month){ const due=(b.r_due_months&&b.r_due_months.length)?b.r
   return (ur?`السلام علیکم ${b.r_guardian||''}! جامعہ حدیبیہ تعلیم القرآن کی طرف سے یاد دہانی: ${b.r_name_ur||b.r_name} کی ${names} کی فیس ${fsRs(amt)} باقی ہے۔ براہ کرم ادا فرما دیں۔ جزاکم اللہ خیراً`:`Assalamu alaikum ${b.r_guardian||''}! Reminder from Jamia Hudabia Taleem Al Quran: the fee of ${b.r_name} for ${names} (${fsRs(amt)}) is pending. Please pay at your earliest convenience. JazakAllah khair.`)+pay; }
 function feesPaint(){ const root=document.getElementById('feesRoot'); if(!root) return; const F=FSS.f, canE=FSENV.feesEdit(), ur=FSENV.lang()==='ur';
   if(F.board===null){ root.innerHTML=`<div class="card">${F.err?fsE(F.err):fsX('Loading…','لوڈ ہو رہا ہے…')}</div>`; return; }
-  const now=fsMonthNow(), rows=F.board; const classes=[...new Set(rows.map(r=>r.r_cls))].sort();
+  const now=fsMonthNow(), rows=F.board, coming=F.month>now, ahead=F.ahead||{}; const classes=[...new Set(rows.map(r=>r.r_cls))].sort();
   const vis=rows.filter(r=>(!F.cls||r.r_cls===F.cls)&&(!F.q||(r.r_name+' '+(r.r_name_ur||'')+' '+(r.r_guardian||'')+' '+(r.r_contact||'')).toLowerCase().includes(F.q.toLowerCase()))&&(!F.unpaid||(!r.r_paid&&!r.r_free&&r.r_fee>0)));
   const free=rows.filter(r=>r.r_free).length, paid=rows.filter(r=>r.r_paid).length, nofee=rows.filter(r=>!r.r_free&&!(r.r_fee>0)).length;
   const coll=rows.reduce((s,r)=>s+(r.r_paid?Number(r.r_paid_amount||0):0),0), pend=rows.reduce((s,r)=>s+((!r.r_paid&&!r.r_free)?(Number(r.r_due_sum)||r.r_fee*Math.max(1,r.r_due_n||0)):0),0);
-  const remList=vis.filter(r=>!r.r_paid&&!r.r_free&&r.r_fee>0&&r.r_contact);
+  const remList=coming?[]:vis.filter(r=>!r.r_paid&&!r.r_free&&r.r_fee>0&&r.r_contact);
   const remDone=remList.filter(r=>F.rem[r.r_student]).length;
-  const row=r=>{ const st=r.r_free?FSCHIP(fsX('FREE','مفت'),'#6b7a99')+(r.r_free_note?`<span style="font-size:11.5px;color:var(--muted);">${fsE(r.r_free_note)}</span>`:''):r.r_paid?FSCHIP(fsX('Paid','ادا')+(r.r_receipt?' #'+r.r_receipt:''),'#1f9d55'):(r.r_fee>0?FSCHIP(r.r_due_n>1?(r.r_due_n+' '+fsX('months due','مہینے باقی')):fsX('Due','باقی'),'#d1493a'):FSCHIP(fsX('No fee set','فیس سیٹ نہیں'),'#999'));
-    const wa=(!r.r_paid&&!r.r_free&&r.r_fee>0&&r.r_contact)?fsWa(r.r_contact,feesMsg(r,F.month)):'';
-    return `<div style="${FSCARD}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><div><b>${fsE(ur?(r.r_name_ur||r.r_name):r.r_name)}</b> <span style="font-size:12px;color:var(--muted);">#${r.r_roll} · ${fsE(r.r_cls)}</span><div style="font-size:12.5px;color:var(--muted);">${fsE(r.r_guardian||'')} ${r.r_contact?'· <span dir="ltr">'+fsE(r.r_contact)+'</span>':''}</div></div><div style="text-align:end;"><b>${r.r_free?'—':fsRs(r.r_fee)}</b><div>${st}</div>${r.r_next_month&&!r.r_free?`<div style="font-size:12px;color:var(--ok,#1f9d55)">${fsE(fsMonthName(r.r_next_month))}: ${fsRs(r.r_next_fee)}</div>`:''}</div></div>
+  const row=r=>{ const st=r.r_free?FSCHIP(fsX('FREE','مفت'),'#6b7a99')+(r.r_free_note?`<span style="font-size:11.5px;color:var(--muted);">${fsE(r.r_free_note)}</span>`:''):r.r_paid?FSCHIP(fsX('Paid','ادا')+(r.r_receipt?' #'+r.r_receipt:''),'#1f9d55'):(r.r_fee>0?coming?FSCHIP(fsX('Not yet','ابھی نہیں'),'#999'):FSCHIP(r.r_due_n>1?(r.r_due_n+' '+fsX('months due','مہینے باقی')):fsX('Due','باقی'),'#d1493a'):FSCHIP(fsX('No fee set','فیس سیٹ نہیں'),'#999'));
+    const wa=(!coming&&!r.r_paid&&!r.r_free&&r.r_fee>0&&r.r_contact)?fsWa(r.r_contact,feesMsg(r,F.month)):'';
+    return `<div style="${FSCARD}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><div><b>${fsE(ur?(r.r_name_ur||r.r_name):r.r_name)}</b> <span style="font-size:12px;color:var(--muted);">#${r.r_roll} · ${fsE(r.r_cls)}</span><div style="font-size:12.5px;color:var(--muted);">${fsE(r.r_guardian||'')} ${r.r_contact?'· <span dir="ltr">'+fsE(r.r_contact)+'</span>':''}</div></div><div style="text-align:end;"><b>${r.r_free?'—':fsRs(r.r_fee)}</b><div>${st}</div>${r.r_next_month&&!r.r_free?`<div style="font-size:12px;color:var(--ok,#1f9d55)">${fsE(fsMonthName(r.r_next_month))}: ${fsRs(r.r_next_fee)}</div>`:''}${ahead[r.r_student]?`<div style="font-size:12px;font-weight:700;color:var(--ok,#1f9d55)">${fsX('Paid up to','ادا ہے:')} ${fsE(fsMonthName(ahead[r.r_student]))}</div>`:''}</div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
       ${canE&&!r.r_free&&r.r_fee>0&&!r.r_paid?`<button class="btn small fsPay" data-id="${r.r_student}" style="margin:0;">${fsX('Mark paid','ادا کریں')}</button>`:''}
-      ${canE&&!r.r_free&&r.r_fee>0&&!r.r_paid&&r.r_due_n>1?`<button class="btn small fsPayAll" data-id="${r.r_student}" style="margin:0;">${fsX('Pay all due ('+r.r_due_n+')','تمام باقی ('+r.r_due_n+') ادا')}</button>`:''}
+      ${canE&&!r.r_free&&r.r_fee>0&&window.fsAhead?`<button class="btn small fsEarly" data-id="${r.r_student}" ${FSBTN2}>${r.r_paid?fsX('+ Next month (advance)','+ اگلا مہینہ (ایڈوانس)'):fsX('Several months (advance)','کئی مہینے (ایڈوانس)')}</button>`:''}
+      ${canE&&!r.r_free&&r.r_fee>0&&!r.r_paid&&!coming&&r.r_due_n>1?`<button class="btn small fsPayAll" data-id="${r.r_student}" style="margin:0;">${fsX('Pay all due ('+r.r_due_n+')','تمام باقی ('+r.r_due_n+') ادا')}</button>`:''}
       ${canE&&r.r_paid&&finRole==='finance'?`<button class="btn small fsUndo" data-id="${r.r_student}" ${FSBTN2}>${fsX('Undo paid','ادائیگی منسوخ')}</button>`:''}
       ${wa?`<a class="btn small fsWa" data-id="${r.r_student}" href="${wa}" target="_blank" rel="noopener" style="margin:0;text-decoration:none;">📲 ${fsX('Remind','یاد دہانی')}${F.rem[r.r_student]?' ✓':''}</a>`:''}
       ${canE?`<button class="btn small fsEdit" data-id="${r.r_student}" ${FSBTN2}>✎ ${fsX('Fee / Free','فیس / مفت')}</button>`:''}
       <button class="btn small fsHist" data-id="${r.r_student}" ${FSBTN2}>${fsX('History','تفصیل')}</button></div><div class="fsBox" id="fsBox-${r.r_student}"></div></div>`; };
-  root.innerHTML=`<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><button class="btn small" id="fsPrev" ${FSBTN2}>‹</button><b style="font-size:17px;">${fsE(fsMonthName(F.month))}</b><button class="btn small" id="fsNext" ${FSBTN2} ${F.month>=now?'disabled':''}>›</button></div>
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px;font-size:13px;"><div>${fsX('Students','طلبہ')}: <b>${rows.length}</b></div><div>${fsX('Free','مفت')}: <b>${free}</b></div><div>${fsX('Paid','ادا')}: <b style="color:var(--ok,#1f9d55);">${paid}</b></div><div>${fsX('Pending','باقی')}: <b style="color:var(--bad,#d1493a);">${rows.length-paid-free-nofee}</b></div><div>${fsX('Collected','وصول')}: <b>${fsRs(coll)}</b></div><div>${fsX('To collect','وصول طلب')}: <b>${fsRs(pend)}</b></div></div>
+  root.innerHTML=`<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><button class="btn small" id="fsPrev" ${FSBTN2}>‹</button><b style="font-size:17px;">${fsE(fsMonthName(F.month))}</b><button class="btn small" id="fsNext" ${FSBTN2} ${F.month>=fsLast()?'disabled':''}>›</button></div>${coming?`<p class="hint" style="margin:8px 0 0">${fsX('This month is still to come. A child who pays early is marked paid here.','یہ آنے والا مہینہ ہے۔ جو بچہ پہلے سے فیس دے دے، وہ یہاں ادا لکھی جاتی ہے۔')}</p>`:''}
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px;font-size:13px;"><div>${fsX('Students','طلبہ')}: <b>${rows.length}</b></div><div>${fsX('Free','مفت')}: <b>${free}</b></div><div>${fsX('Paid','ادا')}: <b style="color:var(--ok,#1f9d55);">${paid}</b></div><div>${fsX('Pending','باقی')}: <b style="color:var(--bad,#d1493a);">${rows.length-paid-free-nofee}</b></div><div>${coming?fsX('Advance','ایڈوانس'):fsX('Collected','وصول')}: <b>${fsRs(coll)}</b></div>${coming?'':`<div>${fsX('To collect','وصول طلب')}: <b>${fsRs(pend)}</b></div>`}</div>
     ${nofee?`<div style="font-size:12px;color:var(--muted);margin-top:6px;">${nofee} ${fsX('students have no fee set yet.','طلبہ کی فیس ابھی سیٹ نہیں۔')}</div>`:''}</div>
     <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="fsCls" style="flex:1;min-width:110px;"><option value="">${fsX('All classes','تمام کلاسیں')}</option>${classes.map(c=>`<option ${F.cls===c?'selected':''} value="${fsE(c)}">${fsE(c)}</option>`).join('')}</select><input id="fsQ" value="${fsE(F.q)}" placeholder="${fsX('Search name / guardian / phone','نام / سرپرست / فون')}" style="flex:2;min-width:140px;"></div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" id="fsUnp" ${F.unpaid?'checked':''} style="width:auto;margin:0;"> ${fsX('Unpaid only','صرف باقی والے')}</label>
@@ -2505,10 +2513,11 @@ function feesPaint(){ const root=document.getElementById('feesRoot'); if(!root) 
   feesBind(vis,remList); }
 function feesBind(vis,remList){ const F=FSS.f, g=id=>document.getElementById(id), by=id=>F.board.find(x=>x.r_student===id);
   const act=async(fn,a,ok)=>{ try{ const r=await fsCall(fn,a); if(r.error) throw r.error; if(ok) FSENV.toast(ok); await feesLoad(); }catch(e){ FSENV.toast(fsErr(e),'err'); } };
-  g('fsPrev').onclick=()=>{ F.month=fsMonthShift(F.month,-1); feesLoad(); }; g('fsNext').onclick=()=>{ if(F.month<fsMonthNow()){ F.month=fsMonthShift(F.month,1); feesLoad(); } };
+  g('fsPrev').onclick=()=>{ F.month=fsMonthShift(F.month,-1); feesLoad(); }; g('fsNext').onclick=()=>{ if(F.month<fsLast()){ F.month=fsMonthShift(F.month,1); feesLoad(); } };
   g('fsCls').onchange=e=>{ F.cls=e.target.value; feesPaint(); }; g('fsQ').oninput=e=>{ F.q=e.target.value; clearTimeout(F._t); F._t=setTimeout(()=>{ feesPaint(); const q=g('fsQ'); if(q){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); } },350); }; g('fsUnp').onchange=e=>{ F.unpaid=e.target.checked; feesPaint(); };
   document.querySelectorAll('.fsPay').forEach(b=>b.onclick=()=>act('fee_mark',{p_student:b.dataset.id,p_month:F.month,p_paid:true},fsX('Marked paid.','ادا درج ہو گیا۔')));
-  document.querySelectorAll('.fsUndo').forEach(b=>b.onclick=()=>{ if(confirm(fsX('Cancel this payment? It will also be removed from finance totals.','یہ ادائیگی منسوخ کریں؟ مالیات کے کل میں سے بھی نکل جائے گی۔'))) act('fee_mark',{p_student:b.dataset.id,p_month:F.month,p_paid:false},fsX('Cancelled.','منسوخ ہو گئی۔')); });
+  document.querySelectorAll('.fsEarly').forEach(b=>b.onclick=()=>{ const r=by(b.dataset.id); window.fsAhead(r.r_student,'#'+r.r_roll+' '+(FSENV.lang()==='ur'?(r.r_name_ur||r.r_name):r.r_name),feesLoad); });
+  document.querySelectorAll('.fsUndo').forEach(b=>b.onclick=()=>{ if(confirm(fsX('Cancel this payment? It will also be removed from finance totals. If one receipt covers several months, all of them are taken back.','یہ ادائیگی منسوخ کریں؟ مالیات کے کل میں سے بھی نکل جائے گی۔ ایک رسید میں کئی مہینے ہوں تو سب واپس ہوں گے۔'))) act('fee_mark',{p_student:b.dataset.id,p_month:F.month,p_paid:false},fsX('Cancelled.','منسوخ ہو گئی۔')); });
   document.querySelectorAll('.fsPayAll').forEach(b=>b.onclick=async()=>{ const r=by(b.dataset.id); if(!confirm(fsX('Mark '+r.r_due_n+' months paid ('+fsRs(r.r_due_sum||r.r_fee*r.r_due_n)+')?','باقی '+r.r_due_n+' مہینے ادا درج کریں ('+fsRs(r.r_due_sum||r.r_fee*r.r_due_n)+')؟'))) return; try{ for(const m of r.r_due_months){ const x=await fsCall('fee_mark',{p_student:r.r_student,p_month:m,p_paid:true}); if(x.error) throw x.error; } FSENV.toast(fsX('Marked paid.','ادا درج ہو گیا۔')); }catch(e){ FSENV.toast(fsErr(e),'err'); } await feesLoad(); });
   document.querySelectorAll('.fsWa').forEach(a=>a.addEventListener('click',()=>{ F.rem[a.dataset.id]=1; setTimeout(feesPaint,300); }));
   const rn=g('fsRemNext'); if(rn) rn.onclick=()=>{ const nx=remList.find(r=>!F.rem[r.r_student]); if(!nx){ FSENV.toast(fsX('All reminders opened.','سب کو یاد دہانی کھل چکی۔')); return; } F.rem[nx.r_student]=1; window.open(fsWa(nx.r_contact,feesMsg(nx,F.month)),'_blank','noopener'); fsCall('fee_remind_log',{p_n:1,p_month:F.month}); setTimeout(feesPaint,300); };
@@ -2867,6 +2876,7 @@ navigator.serviceWorker.addEventListener("message",function(e){ if(!e.data||e.da
       s==='free'?[C("This child's fee is waived.",'اس بچے کی فیس معاف ہے۔'),'#b8860b']: s==='no_fee'?[C('No fee is set for this child.','اس بچے کی فیس مقرر نہیں۔'),'var(--bad)']:[s,'inherit'];
     let body='', wa='', rid='';
     const months=(r.take&&r.take.months)||[];
+    const early=r.kind==='student'&&r.can_take&&!und&&(s==='due'||s==='already')&&window.fsAhead?((r.state&&r.state.ahead)?`<p style="color:var(--ok);font-weight:700;margin:4px 0">${C('Paid up to','ادا ہے:')} ${esc(fsMonthName(r.state.ahead))}</p>`:'')+`<button class="btn${due?' secondary':''}" id="qsEarly" style="width:100%;margin:6px 0;box-sizing:border-box;justify-content:center;text-align:center;">${due?C('Fees for several months (advance)','کئی مہینوں کی فیس (ایڈوانس)'):C("Take next month's fee (advance)",'اگلے مہینے کی فیس لیں (ایڈوانس)')}</button>`:'';
     const act=!due?'':r.can_take?`<button class="btn" id="qsTake" style="width:100%;font-size:18px;padding:14px;margin:8px 0" ${st.busy?'disabled':''}>${C('Receive','وصول کریں')}: ${rs(r.take&&r.take.amount)}</button>${months.length>1?`<p class="hint">${months.length} ${C('months','مہینے')}: ${esc(months.join(', '))}</p>`:''}`:`<p class="hint">${C('You can only look. This account may not receive money.','آپ صرف دیکھ سکتے ہیں۔ وصول کرنے کی اجازت نہیں۔')}</p>`;
     const pend=(r.pending||[]).map(x=>`<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0"><b>${C('Raseed','رسید')} #${esc(x.no)} · ${rs(x.amount)}</b><div class="hint">${esc(x.for_month||x.category||'')} · ${esc(x.date)} · ${C('not received yet','ابھی وصول نہیں ہوئی')}</div>${r.can_count?`<button class="btn small qsPend" data-id="${esc(x.id)}" ${st.busy?'disabled':''}>${C('This receipt was paid','یہ رسید وصول ہوئی')}</button>`:''}</div>`).join('');
     if(r.kind==='donor'){ const d=r.donor||{}, rec=r.receipt;
@@ -2885,7 +2895,7 @@ navigator.serviceWorker.addEventListener("message",function(e){ if(!e.data||e.da
       rid=f.receipt_id||'';
       if(ph&&tk&&!und) wa=`https://wa.me/${ph.replace(/^0/,'92')}?text=${encodeURIComponent(`Assalamu Alaikum. ${k.name} (Roll ${k.roll}) ki ${r.month} ki fee ${rs(f.paid)} wasool ho gayi (raseed #${f.no}). JazakAllah. Jamia Masjid Hudabia`)}`;
     }
-    return `<h2 class="page-title">${C('QR scan','کیو آر اسکین')}</h2><div class="card"><div style="font-size:20px;font-weight:800;color:${col};margin-bottom:8px">${msg}</div>${st.err?`<p style="color:var(--bad);font-weight:700">${esc(st.err)}</p>`:''}${act}${body}${pend}
+    return `<h2 class="page-title">${C('QR scan','کیو آر اسکین')}</h2><div class="card"><div style="font-size:20px;font-weight:800;color:${col};margin-bottom:8px">${msg}</div>${st.err?`<p style="color:var(--bad);font-weight:700">${esc(st.err)}</p>`:''}${act}${early}${body}${pend}
       ${rid&&!und&&receipts.some(x=>x.id===rid)?`<button class="btn" id="qsPhoto" data-id="${esc(rid)}">📷 ${C('Send the raseed as a photo','رسید کی تصویر بھیجیں')}</button> `:''}${wa?`<a class="btn secondary" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="qsNext" ${due?'style="background:transparent;color:inherit;border:1px solid var(--line)"':''}>${due?C('No, scan the next QR','نہیں، اگلا کیو آر'):C('Scan the next QR','اگلا کیو آر')}</button>${tk&&!und&&finRole==='finance'?`<button class="btn secondary" id="qsUndo" style="color:var(--bad)">${C('Done by mistake? Take back','غلطی سے ہوا؟ واپس لیں')}</button>`:''}</div></div>`;
   }
@@ -2924,6 +2934,7 @@ navigator.serviceWorker.addEventListener("message",function(e){ if(!e.data||e.da
     const s=el('qsStart'); if(s) s.onclick=()=>{ s.style.display='none'; start(); };
     const n=el('qsNext'); if(n) n.onclick=()=>{ st.res=null; st.err=''; render(); setTimeout(()=>{ const b=el('qsStart'); if(b){ b.style.display='none'; start(); } },50); };
     const tb=el('qsTake'); if(tb) tb.onclick=()=>take(null);
+    const eb=el('qsEarly'); if(eb) eb.onclick=()=>{ const k=st.res.student; window.fsAhead(k.id,'#'+k.roll+' '+k.name,async()=>{ const y=await sb.rpc('fin_scan_view',{p_username:financeUser,p_password:financePass,p_text:st.text}); if(!y.error&&y.data){ st.res=y.data; st.taken=false; } try{ await loadFinanceData(); }catch(e){} render(); }); };
     document.querySelectorAll('.qsPend').forEach(b=>b.onclick=()=>take(b.dataset.id));
     const pb=el('qsPhoto'); if(pb) pb.onclick=()=>{ const x=receipts.find(q=>q.id===pb.dataset.id); if(x) slipPhotos([x]); };
     const u=el('qsUndo'); if(u) u.onclick=async()=>{ const r=st.res; u.disabled=true;
@@ -3128,7 +3139,7 @@ body.many-tabs #pwaBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 100px)!impo
     return head+errH(s,'funds')+list(s.d.funds).map(f=>{ const z=f.fund==='zakat', left=Number(f.in||0)-Number(f.out||0), rows=list(f.rows);
       return `<div class="card"><h3 class="pl">${z?C('Zakat','زکوٰۃ'):C('Sadaqah','صدقہ')}</h3><div class="f26x">${box(C('Came in','آیا'),R(f.in),OK)}${box(C('Given','دیا'),R(f.out),BAD)}${box(C('Left','بچا'),R(left),'#4f9be8')}</div>
         ${can('add_entry')&&left>0?`<button class="btn small" style="margin:0 0 8px" data-f26="spend" data-k="${esc(f.fund)}">${z?C('Given from zakat','زکوٰۃ میں سے دیا'):C('Given from sadaqah','صدقے میں سے دیا')}</button>`:''}
-        ${rows.length?rows.slice(0,60).map(r=>`<div class="f26r"><span>${esc(r.name||r.note||KH_CAT_UR[r.category]&&lang==='ur'&&KH_CAT_UR[r.category]||r.category)}<small>${D((r.date))}${r.no?' · #'+esc(r.no):''}${r.name&&r.note?' · '+esc(r.note):''}</small></span><b style="color:${r.type==='income'?OK:BAD};white-space:nowrap" dir="ltr">${r.type==='income'?'+':'−'} ${R(r.amount)}</b></div>`).join(''):`<p class="hint">${C('Nothing written yet.','ابھی کچھ نہیں لکھا۔')}</p>`}</div>`; }).join('');
+        ${rows.length?rows.slice(0,60).map(r=>`<div class="f26r"><span>${esc(r.name||r.note||KH_CAT_UR[r.category]&&lang==='ur'&&KH_CAT_UR[r.category]||r.category)}<small>${D((r.date))}${r.no?' · #'+esc(r.no):''}${r.name&&r.note?' · '+esc(feeNote(r.note,r.date,lang==='ur')):''}</small></span><b style="color:${r.type==='income'?OK:BAD};white-space:nowrap" dir="ltr">${r.type==='income'?'+':'−'} ${R(r.amount)}</b></div>`).join(''):`<p class="hint">${C('Nothing written yet.','ابھی کچھ نہیں لکھا۔')}</p>`}</div>`; }).join('');
   }
   function spendForm(f){
     const left=Number(f.in||0)-Number(f.out||0), z=f.fund==='zakat';
@@ -3186,7 +3197,7 @@ body.many-tabs #pwaBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 100px)!impo
   addEventListener('unhandledrejection',e=>{ const r=e.reason; if(r&&r.stack) report(r.message,r.stack); });
 })();
 </script>
-<script src="fees31.js?v=351"></script>
+<script src="fees31.js?v=380"></script>
 <script src="money.js?v=351"></script>
 <script src="tips.js?v=340"></script>
 <script src="getapp.js?v=351" data-app="finance"></script>
